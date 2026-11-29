@@ -188,6 +188,7 @@ export function applyMembershipRecognition<T extends RecognizableRow>(
   memberships: MembershipTerm[],
   fromDay: string,
   toDay: string,
+  basis: "gross" | "taxable" = "gross",
 ): RecognitionResult<T> {
   const live = memberships.filter((m) => m.status !== "void");
   const membershipShareBySale = new Map<string, number>();
@@ -195,7 +196,7 @@ export function applyMembershipRecognition<T extends RecognizableRow>(
   const membershipLineIds = new Set<string>();
   for (const m of live) {
     if (m.revenue_transaction_id) {
-      membershipShareBySale.set(m.revenue_transaction_id, (membershipShareBySale.get(m.revenue_transaction_id) ?? 0) + num(m.amount));
+      membershipShareBySale.set(m.revenue_transaction_id, (membershipShareBySale.get(m.revenue_transaction_id) ?? 0) + (basis === "taxable" ? taxableOf(m) : num(m.amount)));
     }
     if (m.refund_transaction_id) refundIds.add(m.refund_transaction_id);
     if (m.invoice_line_item_id) membershipLineIds.add(m.invoice_line_item_id);

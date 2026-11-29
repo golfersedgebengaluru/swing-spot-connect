@@ -260,6 +260,20 @@
       "when": 1795760332992,
       "tag": "0036_record_parent_policy_decisions_separately",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795948865529,
+      "tag": "0037_read_only_gst_exclusive_reporting",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1795949316906,
+      "tag": "0038_exclude_hours_usage_from_tax_exceptions",
+      "breakpoints": true
     }
   ]
 }

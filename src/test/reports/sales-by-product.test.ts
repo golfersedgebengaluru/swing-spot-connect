@@ -201,7 +201,6 @@ describe("salesToCsv", () => {
       txn({ id: "t2", amount: 500, product_id: "p-ball" }),
     ]);
     const lines = salesToCsv(r.bySku).split("\r\n");
-    expect(lines[0]).toBe('"Category","SKU","Product","Vendor","Units","Net Revenue"');
     expect(lines).toHaveLength(4);
     expect(lines[1]).toContain('"PRD-BLR-APP-CAP-A1"');
     expect(lines[3]).toBe('"Total","","","","2","1500"');

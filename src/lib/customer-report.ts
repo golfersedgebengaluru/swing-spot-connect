@@ -9,11 +9,13 @@ export type CustomerRow = {
   first_visit: string | null; last_visit: string | null; next_booking: string | null;
   visit_count: number; lifetime_visits: number; corporate_visits: number; visited_cities: string[];
   period_spend: Record<string, number>; lifetime_spend: Record<string, number>; booking_channel: string;
+  period_missing_tax?: number; lifetime_missing_tax?: number;
 };
 export type CustomerReport = {
   rows: CustomerRow[]; total: number; as_of: string; cities: string[]; timezone: string;
   reconciliation: { completed_online: number; linked: number; ambiguous: number; missing_contact: number; needs_review: number };
   unlinked_revenue: number; missing_revenue_date: number;
+  missing_tax_data?: number; spend_tax_basis?: "exclusive";
 };
 export function parseCustomerReport(value: Json): CustomerReport {
   if (!value || typeof value !== "object" || Array.isArray(value) || !Array.isArray(value.rows) || typeof value.total !== "number") throw new Error("Invalid customer report response");
@@ -31,6 +33,6 @@ export function csvCell(value: unknown): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 export function customerReportCsv(rows: CustomerRow[]): string {
-  const columns = ["Profile ID", "Name", "Email", "Phone", "Customer status", "Membership type", "Preferred City", "Visited Locations (all activity)", "Last Visit", "Next Booking", "Visits", "Corporate Visits", "Personal Net Spend", "Remaining Hours (account-wide, current)", "Points (account-wide, current)", "Booking Channel"];
-  return "\uFEFF" + [columns, ...rows.map(r => [r.id, r.display_name, r.email, r.phone, r.customer_status, r.user_type, r.preferred_city, r.visited_cities.join("; "), r.last_visit, r.next_booking, r.visit_count, r.corporate_visits, formatCustomerSpend(r.period_spend), r.member_hours_id ? r.hours_remaining : "", r.points, r.booking_channel])].map(row => row.map(csvCell).join(",")).join("\r\n");
+  const columns = ["Profile ID", "Name", "Email", "Phone", "Customer status", "Membership type", "Preferred City", "Visited Locations (all activity)", "Last Visit", "Next Booking", "Visits", "Corporate Visits", "Personal Net Spend (excluding GST)", "Remaining Hours (account-wide, current)", "Points (account-wide, current)", "Booking Channel", "Entries excluded: missing tax"];
+  return "\uFEFF" + [columns, ...rows.map(r => [r.id, r.display_name, r.email, r.phone, r.customer_status, r.user_type, r.preferred_city, r.visited_cities.join("; "), r.last_visit, r.next_booking, r.visit_count, r.corporate_visits, formatCustomerSpend(r.period_spend), r.member_hours_id ? r.hours_remaining : "", r.points, r.booking_channel, r.period_missing_tax ?? 0])].map(row => row.map(csvCell).join(",")).join("\r\n");
 }

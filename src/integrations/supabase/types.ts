@@ -2518,6 +2518,13 @@ export type Database = {
             foreignKeyName: "invoices_revenue_transaction_id_fkey"
             columns: ["revenue_transaction_id"]
             isOneToOne: false
+            referencedRelation: "admin_revenue_tax_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_revenue_transaction_id_fkey"
+            columns: ["revenue_transaction_id"]
+            isOneToOne: false
             referencedRelation: "revenue_transactions"
             referencedColumns: ["id"]
           },
@@ -4499,7 +4506,21 @@ export type Database = {
             foreignKeyName: "memberships_refund_transaction_id_fkey"
             columns: ["refund_transaction_id"]
             isOneToOne: false
+            referencedRelation: "admin_revenue_tax_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_refund_transaction_id_fkey"
+            columns: ["refund_transaction_id"]
+            isOneToOne: false
             referencedRelation: "revenue_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_revenue_transaction_id_fkey"
+            columns: ["revenue_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "admin_revenue_tax_rows"
             referencedColumns: ["id"]
           },
           {
@@ -6018,6 +6039,13 @@ export type Database = {
             foreignKeyName: "revenue_transactions_original_transaction_id_fkey"
             columns: ["original_transaction_id"]
             isOneToOne: false
+            referencedRelation: "admin_revenue_tax_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "revenue_transactions_original_transaction_id_fkey"
+            columns: ["original_transaction_id"]
+            isOneToOne: false
             referencedRelation: "revenue_transactions"
             referencedColumns: ["id"]
           },
@@ -6322,6 +6350,82 @@ export type Database = {
       }
     }
     Views: {
+      admin_revenue_tax_rows: {
+        Row: {
+          amount: number | null
+          booking_id: string | null
+          city: string | null
+          created_at: string | null
+          currency: string | null
+          description: string | null
+          gateway_name: string | null
+          gateway_order_ref: string | null
+          gateway_payment_ref: string | null
+          guest_email: string | null
+          guest_name: string | null
+          guest_phone: string | null
+          hours_transaction_id: string | null
+          id: string | null
+          metadata: Json | null
+          net_amount: number | null
+          original_transaction_id: string | null
+          product_id: string | null
+          revenue_date: string | null
+          source_ref: string | null
+          status: string | null
+          tax_document_gst: number | null
+          tax_document_id: string | null
+          tax_document_total: number | null
+          tax_source: string | null
+          transaction_type: string | null
+          updated_at: string | null
+          user_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "revenue_transactions_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "revenue_transactions_hours_transaction_id_fkey"
+            columns: ["hours_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "hours_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "revenue_transactions_original_transaction_id_fkey"
+            columns: ["original_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "admin_revenue_tax_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "revenue_transactions_original_transaction_id_fkey"
+            columns: ["original_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "revenue_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "revenue_transactions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "revenue_transactions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       city_invoice_identity: {
         Row: {
           address: string | null
@@ -7162,6 +7266,16 @@ export type Database = {
           p_user_id?: string
         }
         Returns: string
+      }
+      recorded_taxable_amount: {
+        Args: {
+          p_amount: number
+          p_cgst: number
+          p_igst: number
+          p_sgst: number
+          p_total: number
+        }
+        Returns: number
       }
       register_corporate_member: {
         Args: {

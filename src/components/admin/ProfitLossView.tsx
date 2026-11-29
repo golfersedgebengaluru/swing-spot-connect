@@ -8,11 +8,9 @@ import { Loader2 } from "lucide-react";
 import { useDefaultCurrency } from "@/hooks/useCurrency";
 import { useExpenses } from "@/hooks/useExpenses";
 import { useExpenseCategories } from "@/hooks/useExpenseCategories";
-import { supabase } from "@/integrations/supabase/client";
 import { reportDayRange } from "@/lib/report-period";
-import { fetchAllPaged } from "@/lib/supabase-paging";
-import { applyMembershipRecognition } from "@/lib/membership-recognition";
-import { fetchMembershipTerms } from "@/hooks/useMemberships";
+import { fetchRecognizedAdminRevenue } from "@/hooks/useAdminRevenue";
+import { revenueTotals } from "@/lib/admin-revenue";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, endOfMonth, subMonths, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
 
@@ -40,31 +38,11 @@ function useRevenueForPeriod(city: string, startDate?: string, endDate?: string)
     queryFn: async () => {
       // Same business-date period and full paging as the revenue summary, so
       // P&L and the revenue report can never disagree.
-      const { fromDay, toDay } = reportDayRange(startDate!, endDate!);
-      const [rows, terms] = await Promise.all([fetchAllPaged<any>((from, to) =>
-        supabase
-          .from("revenue_transactions")
-          .select("id, amount, transaction_type")
-          .eq("city", city)
-          .eq("status", "confirmed")
-          .gte("revenue_date", fromDay)
-          .lte("revenue_date", toDay)
-          .order("revenue_date", { ascending: true })
-          .range(from, to),
-      ), fetchMembershipTerms(toDay, city)]);
-      // Memberships count month by month over their validity, same as the revenue report.
-      const data = applyMembershipRecognition(rows, terms, fromDay, toDay).rows;
-
-      let revenue = 0;
-      let refunds = 0;
-      data.forEach((t: any) => {
-        if (t.transaction_type === "refund" || t.amount < 0) {
-          refunds += Math.abs(t.amount);
-        } else {
-          revenue += t.amount;
-        }
-      });
-      return { revenue, refunds, netRevenue: revenue - refunds };
+      if (!startDate || !endDate) throw new Error("Reporting dates required");
+      const { fromDay, toDay } = reportDayRange(startDate, endDate);
+      const report = await fetchRecognizedAdminRevenue(fromDay, toDay, city);
+      const totals = revenueTotals(report.rows);
+      return { revenue: totals.totalRevenue, refunds: totals.totalRefunds, netRevenue: totals.netRevenue, missingTaxCount: report.missingTaxCount + report.missingMembershipTaxCount };
     },
   });
 }
@@ -135,22 +113,23 @@ export function ProfitLossView({ city }: Props) {
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Profit & Loss — {dates.start} to {dates.end}</CardTitle>
+            <CardTitle className="text-base">Profit & Loss · {city} — {dates.start} to {dates.end}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {/* Revenue */}
             <div className="space-y-1.5 text-sm">
               <h4 className="font-medium text-muted-foreground uppercase text-xs tracking-wide">Revenue</h4>
-              <div className="flex justify-between"><span>Gross Revenue</span><span>{currency.format(revenueData?.revenue ?? 0)}</span></div>
-              <div className="flex justify-between text-muted-foreground"><span>Less: Refunds</span><span>({currency.format(revenueData?.refunds ?? 0)})</span></div>
-              <div className="flex justify-between font-medium border-t border-border pt-1"><span>Net Revenue</span><span>{currency.format(netRevenue)}</span></div>
+              <div className="flex justify-between"><span>Revenue excluding GST</span><span>{currency.format(revenueData?.revenue ?? 0)}</span></div>
+              <div className="flex justify-between text-muted-foreground"><span>Less: Refunds excluding GST</span><span>({currency.format(revenueData?.refunds ?? 0)})</span></div>
+              <div className="flex justify-between font-medium border-t border-border pt-1"><span>Net Revenue excluding GST</span><span>{currency.format(netRevenue)}</span></div>
+              {(revenueData?.missingTaxCount ?? 0) > 0 && <p role="status" className="text-xs text-destructive">{revenueData?.missingTaxCount} entries excluded: tax records missing or ambiguous.</p>}
             </div>
 
             <Separator />
 
             {/* Expenses */}
             <div className="space-y-1.5 text-sm">
-              <h4 className="font-medium text-muted-foreground uppercase text-xs tracking-wide">Expenses</h4>
+              <h4 className="font-medium text-muted-foreground uppercase text-xs tracking-wide">Expenses · recorded bill totals</h4>
               {byCategory.length === 0 ? (
                 <p className="text-muted-foreground text-sm">No expenses recorded.</p>
               ) : (
@@ -168,9 +147,10 @@ export function ProfitLossView({ city }: Props) {
 
             {/* Net P&L */}
             <div className={`flex justify-between text-lg font-semibold ${profitLoss >= 0 ? "text-green-600" : "text-destructive"}`}>
-              <span>{profitLoss >= 0 ? "Net Profit" : "Net Loss"}</span>
+              <span>{profitLoss >= 0 ? "Provisional Profit" : "Provisional Loss"}</span>
               <span>{currency.format(Math.abs(profitLoss))}</span>
             </div>
+            <p className="text-xs text-muted-foreground">Expense GST recoverability has not been recorded; profit uses full expense bill totals.</p>
           </CardContent>
         </Card>
       )}

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { aggregateSales } from "@/lib/sales-by-product";
+import { revenueTotals } from "@/lib/admin-revenue";
 
 /**
  * Pass 3: refunds are stored as negative amounts.
@@ -51,10 +52,8 @@ describe("the app never writes refunds directly", () => {
 });
 
 describe("report totals treat refunds as money out", () => {
-  it("the revenue summary reports refunds as a positive magnitude", () => {
-    const src = read("hooks/useRevenue.ts");
-    expect(src).toMatch(/totalRefunds[\s\S]{0,200}Math\.abs\(Number\(t\.amount\)\)/);
-    expect(src).toContain("netRevenue: totalRevenue - totalRefunds");
+  it("the shared totals report refunds as a positive magnitude", () => {
+    expect(revenueTotals([{amount:1180,transaction_type:"booking"},{amount:-590,transaction_type:"refund"}])).toEqual({totalRevenue:1180,totalRefunds:590,netRevenue:590});
   });
 
   it("the category breakdown lets a refund reduce its own category", () => {
@@ -76,21 +75,8 @@ describe("report totals treat refunds as money out", () => {
     expect(src).toContain("byCategory: sales.byCategory");
   });
 
-  it("the dashboard subtracts the magnitude, never the signed value", () => {
-    const src = read("components/admin/AdminDashboardTab.tsx");
-    expect(src).toContain('if (t.transaction_type === "refund") return sum - Math.abs(amount);');
-  });
-
-  it("the P&L reads either sign", () => {
-    const src = read("components/admin/ProfitLossView.tsx");
-    expect(src).toContain("refunds += Math.abs(t.amount)");
-    expect(src).toContain("netRevenue: revenue - refunds");
-  });
-
-  it("the revenue list shows a single minus sign", () => {
-    const src = read("components/admin/AdminRevenueTab.tsx");
-    expect(src).toContain("Math.abs(Number(t.amount ?? 0)).toLocaleString()");
-    expect(src).not.toContain("t.amount > 0 ? `${currencySymbol}${Number(t.amount).toLocaleString()}`");
+  it("dashboard and P&L arithmetic accepts legacy positive refund rows", () => {
+    expect(revenueTotals([{amount:1180,transaction_type:"booking"},{amount:590,transaction_type:"refund"}]).netRevenue).toBe(590);
   });
 });
 

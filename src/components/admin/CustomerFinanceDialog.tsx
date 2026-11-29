@@ -137,9 +137,10 @@ export function CustomerFinanceDialog({ open, onOpenChange, userId, profileId, d
               <Card>
                 <CardContent className="pt-4 pb-3 px-4">
                   <div className="flex items-center gap-2 text-muted-foreground text-xs mb-1">
-                    <TrendingUp className="h-3.5 w-3.5" /> Personal Net Spend · Lifetime
+                    <TrendingUp className="h-3.5 w-3.5" /> Spend excl. GST · Lifetime
                   </div>
                   <p className="text-lg font-semibold break-words">{customerReportError ? "Unavailable" : formatCustomerSpend(lifetimeRevenue)}</p>
+                  {(customerReport?.rows[0]?.lifetime_missing_tax ?? 0) > 0 && <p className="text-xs text-destructive">{customerReport?.rows[0]?.lifetime_missing_tax} entries excluded: tax records missing.</p>}
                 </CardContent>
               </Card>
               <Card>

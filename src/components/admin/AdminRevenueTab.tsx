@@ -23,6 +23,7 @@ import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, 
 import { RevenueUserBreakdown } from "./RevenueUserBreakdown";
 import { SalesByProductReport } from "./SalesByProductReport";
 import { safeCsv } from "@/lib/spreadsheet-safe";
+import { useCustomerSpendBreakdown } from "@/hooks/useCustomerSpendBreakdown";
 
 type Period = "week" | "month" | "quarter" | "year" | "custom";
 
@@ -198,22 +199,25 @@ export function AdminRevenueTab() {
   });
 
   const transactions = txnResult?.data ?? [];
+  const { data: spendCustomers, isLoading: loadingSpend, error: spendError } = useCustomerSpendBreakdown(dates.start, dates.end, selectedCity);
   const totalCount = txnResult?.count ?? 0;
   const totalPages = Math.ceil(totalCount / 25);
 
-  const revenueChange = prevSummary?.totalRevenue
-    ? ((summary?.totalRevenue ?? 0) - prevSummary.totalRevenue) / prevSummary.totalRevenue * 100
+  const revenueChange = prevSummary?.netRevenue
+    ? ((summary?.netRevenue ?? 0) - prevSummary.netRevenue) / prevSummary.netRevenue * 100
     : null;
 
   const handleExportCSV = () => {
     if (!transactions.length) return;
-    const headers = ["Date", "Type", "City", "Description", "Amount", "Currency", "User/Guest", "Gateway", "Payment Ref", "Status"];
+    const headers = ["Business Date", "Type", "City", "Description", "Amount excluding GST", "Gross money amount", "Tax source", "Currency", "User/Guest", "Gateway", "Payment Ref", "Status"];
     const rows = transactions.map((t: any) => [
-      format(new Date(t.created_at), "yyyy-MM-dd HH:mm"),
+      t.revenue_date,
       typeLabels[t.transaction_type] || t.transaction_type,
       t.city || "",
       t.description || "",
+      t.net_amount,
       t.amount,
+      t.net_amount == null ? "Missing or ambiguous tax" : t.tax_source,
       t.currency,
       t.guest_name || t.user_id || "",
       t.gateway_name || "",
@@ -265,9 +269,9 @@ export function AdminRevenueTab() {
           <CardContent className="p-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Total Revenue</p>
+                <p className="text-xs text-muted-foreground">Revenue excluding GST</p>
                 <p className="mt-1 font-display text-lg font-bold text-foreground truncate">
-                  {loadingSummary ? "…" : (summary?.totalRevenue ?? 0).toLocaleString()}
+                  {loadingSummary ? "…" : (summary?.netRevenue ?? 0).toLocaleString()}
                 </p>
                 {!loadingSummary && ((summary?.membershipEarned ?? 0) !== 0 || (summary?.membershipDeferred ?? 0) > 0) && (
                   <p className="mt-1 text-[11px] text-muted-foreground">
@@ -337,7 +341,10 @@ export function AdminRevenueTab() {
 
       </div>
 
+      {(summary?.missingTaxCount ?? 0) > 0 && <p role="status" className="text-sm text-destructive">{summary?.missingTaxCount} entries excluded: tax records missing or ambiguous.</p>}
+
       {/* Sales by SKU (category / vendor drill-down) */}
+      <p className="text-xs text-muted-foreground">All revenue breakdowns exclude GST.</p>
       <SalesByProductReport
         byCategoryRows={summary?.byCategoryRows ?? []}
         byVendor={summary?.byVendor ?? []}
@@ -350,9 +357,9 @@ export function AdminRevenueTab() {
 
       {/* User Spend Breakdown */}
       <RevenueUserBreakdown
-        byUser={summary?.byUser ?? {}}
-        byGuest={summary?.byGuest ?? {}}
-        isLoading={loadingSummary}
+        customers={spendCustomers ?? []}
+        isLoading={loadingSpend}
+        error={spendError?.message}
       />
 
 
@@ -424,7 +431,8 @@ export function AdminRevenueTab() {
                       <TableHead>Description</TableHead>
                       <TableHead>City</TableHead>
                       <TableHead>User/Guest</TableHead>
-                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead className="text-right">Excl. GST</TableHead>
+                      <TableHead className="text-right">Gross money</TableHead>
                       <TableHead>Gateway</TableHead>
                       <TableHead>Status</TableHead>
                     </TableRow>
@@ -451,10 +459,10 @@ export function AdminRevenueTab() {
                           }`}
                         >
                           {/* Refunds are stored negative; show one minus sign, never two. */}
-                          {t.transaction_type === "refund" ? "-" : ""}
-                          {currencySymbol}
-                          {Math.abs(Number(t.amount ?? 0)).toLocaleString()}
+                          {t.net_amount == null ? <span className="text-destructive">Tax unavailable</span> : `${currencySymbol}${Number(t.net_amount).toLocaleString()}`}
+                          {t.tax_source === "original_invoice_proportion" && <p className="text-xs text-muted-foreground">Original invoice proportion</p>}
                         </TableCell>
+                        <TableCell className="text-right whitespace-nowrap">{currencySymbol}{Number(t.amount).toLocaleString()}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">
                           {t.gateway_name || "—"}
                         </TableCell>

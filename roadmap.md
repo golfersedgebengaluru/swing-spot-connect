@@ -290,3 +290,10 @@
 - [x] Protect consent records and block incomplete member writes without changing guests, staff or paid recovery
 - [x] Run focused and full regressions, then exercise adult and parent-approval flows; 136 app files / 1,202 tests and 36 server tests passed
 - [ ] Real parent-inbox delivery remains unverified; the provider correctly rejected the temporary example.com address and the UI reported the failure honestly
+
+## Consistent GST reporting (approved 29 November)
+- [x] Shared read-only recorded-tax projection for admin revenue, breakdowns and customer spend; disclose missing tax evidence and exclude non-money hours usage from exceptions
+- [x] Align dashboard, Revenue, P&L, customer summaries/sorting/exports, booking revenue and catalogue selling values; retain gross member payments/documents/balances
+- [x] Test mixed GST, refunds, memberships, dates, identity and city scope; 138 files / 1,213 tests passed, signed-in dashboard/Revenue/P&L/Finance/CSV verified and mobile checked
+- [ ] Expense/cost GST recoverability requires owner's answer; keep recorded costs and label profit/margins provisional until confirmed
+- [ ] Publish matching report labels when owner requests publishing; reporting database calculations already applied

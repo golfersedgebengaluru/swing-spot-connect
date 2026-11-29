@@ -1,81 +1,25 @@
-import { describe, it, expect } from "vitest";
-import { readFileSync } from "fs";
-import { resolve } from "path";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fetchAdminRevenueRows, fetchRecognizedAdminRevenue } from "@/hooks/useAdminRevenue";
+import { revenueTotals } from "@/lib/admin-revenue";
+import { reportDayRange, zonedMonthDays } from "@/lib/report-period";
 
-const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
-
-const revenueHook = read("src/hooks/useRevenue.ts");
-const pnl = read("src/components/admin/ProfitLossView.tsx");
-const dashboard = read("src/components/admin/AdminDashboardTab.tsx");
-
-const readers: Array<[string, string]> = [
-  ["useRevenue", revenueHook],
-  ["ProfitLossView", pnl],
-  ["AdminDashboardTab", dashboard],
-];
-
-describe("revenue reads use one period helper", () => {
-  it.each(readers)("%s imports the shared period helper", (_name, src) => {
-    expect(src).toMatch(/from "@\/lib\/report-period"/);
-  });
-
-  it.each(readers)("%s never fudges the end of a period with 23:59", (_name, src) => {
-    expect(src).not.toMatch(/23:59/);
-  });
-
-  it.each(readers)("%s never bounds a timestamp period inclusively", (_name, src) => {
-    // Timestamp columns must use a half-open upper bound; only the plain
-    // `revenue_date` DATE column may be filtered inclusively.
-    expect(src).not.toMatch(/\.lte\("(created_at|start_time)"/);
-  });
-});
-
-describe("revenue is counted on its business date", () => {
-  it.each(readers)("%s filters revenue on revenue_date", (_name, src) => {
-    const idx = src.indexOf('.from("revenue_transactions"');
-    expect(idx).toBeGreaterThan(0);
-    const window = src.slice(idx, idx + 900);
-    expect(window).toMatch(/gte\("revenue_date"/);
-    expect(window).toMatch(/lte\("revenue_date"/);
-    expect(window).not.toMatch(/gte\("created_at"/);
-  });
-
-  it.each(readers)("%s uses the shared business-day range helper", (_name, src) => {
-    expect(src).toMatch(/reportDayRange|zonedMonthDays/);
-  });
-
-  it("manual invoices stamp the revenue date from the invoice date", () => {
-    const invoices = read("drizzle/migrations/0015_atomic_manual_invoice_operations.sql");
-    // Now stamped through the single ledger entry point.
-    expect(invoices).toContain("p_revenue_date=>(p_invoice->>'invoice_date')::date");
-  });
-});
-
-describe("revenue totals are computed from every row", () => {
-  it.each(readers)("%s pages its totalling reads", (_name, src) => {
-    expect(src).toMatch(/fetchAllPaged/);
-  });
-
-  it("revenue summary pages transactions and profiles", () => {
-    const summary = revenueHook.slice(revenueHook.indexOf("export function useRevenueSummary"));
-    expect(summary).toMatch(/fetchAllPaged[\s\S]{0,400}revenue_transactions/);
-    expect(summary).toMatch(/fetchAllPaged[\s\S]{0,400}profiles/);
-  });
-
-  it("revenue summary batches its id lookups", () => {
-    const summary = revenueHook.slice(revenueHook.indexOf("export function useRevenueSummary"));
-    for (const table of ["products", "invoices", "invoice_line_items"]) {
-      const idx = summary.indexOf(`.from("${table}")`);
-      expect(idx, table).toBeGreaterThan(0);
-      expect(summary.slice(Math.max(0, idx - 300), idx)).toMatch(/fetchAllByIds/);
-    }
-  });
-
-  it("the paged transaction list still uses range() for the visible page", () => {
-    const list = revenueHook.slice(
-      revenueHook.indexOf("export function useRevenueTransactions"),
-      revenueHook.indexOf("export function useRevenueSummary"),
-    );
-    expect(list).toMatch(/range\(page \* pageSize/);
-  });
+const mocks = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], filters: [] as [string, unknown][], ranges: [] as [number,number][], error: null as Error | null, terms: vi.fn() }));
+vi.mock("@/hooks/useMemberships", () => ({ fetchMembershipTerms: mocks.terms }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => {
+ const chain = { select: () => chain, gte: (column:string,value:unknown) => { mocks.filters.push([column,value]); return chain; }, lte: (column:string,value:unknown) => { mocks.filters.push([column,value]); return chain; }, eq: (column:string,value:unknown) => { mocks.filters.push([column,value]); return chain; }, order: () => chain, range: (from:number,to:number) => { mocks.ranges.push([from,to]); return Promise.resolve({data:mocks.rows.slice(from,to+1),error:mocks.error}); } }; return chain;
+} } }));
+beforeEach(() => { mocks.rows=[]; mocks.filters=[]; mocks.ranges=[]; mocks.error=null; mocks.terms.mockResolvedValue([]); });
+describe("shared revenue read correctness", () => {
+ it("uses inclusive business dates and explicit city scope", async () => {
+  await fetchAdminRevenueRows("2026-11-01","2026-11-30","Bengaluru");
+  expect(mocks.filters).toEqual([["revenue_date","2026-11-01"],["revenue_date","2026-11-30"],["city","Bengaluru"]]);
+ });
+ it("pages every row beyond the 1000-row limit", async () => {
+  mocks.rows=Array.from({length:1005},(_,i)=>({id:String(i),amount:1180,net_amount:1000,status:"confirmed",transaction_type:"booking"}));
+  const report=await fetchRecognizedAdminRevenue("2026-11-01","2026-11-30","A");
+  expect(report.rows).toHaveLength(1005); expect(revenueTotals(report.rows).netRevenue).toBe(1005000); expect(mocks.ranges.length).toBeGreaterThan(1);
+ });
+ it("fails rather than reporting zero when the read is denied", async () => { mocks.error=new Error("denied"); await expect(fetchAdminRevenueRows("2026-11-01","2026-11-30")).rejects.toThrow("denied"); });
+ it("uses the invoice business-date period independently from entry timestamps", () => { expect(reportDayRange("2026-11-01","2026-11-30")).toEqual({fromDay:"2026-11-01",toDay:"2026-11-30"}); });
+ it("aligns the business month at the UTC boundary with dashboard reporting", () => { expect(zonedMonthDays(new Date("2026-10-31T19:00:00Z"))).toEqual({fromDay:"2026-11-01",toDay:"2026-11-30"}); });
 });

@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { applyMembershipRecognition } from "@/lib/membership-recognition";
-import { fetchMembershipTerms } from "@/hooks/useMemberships";
+import { fetchRecognizedAdminRevenue } from "@/hooks/useAdminRevenue";
+import { revenueTotals } from "@/lib/admin-revenue";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { CalendarDays, Users, IndianRupee, Clock, Loader2 } from "lucide-react";
@@ -53,17 +53,7 @@ function useAdminDashboardStats(cityFilter: string) {
       if (cityFilter) membersQuery = membersQuery.eq("preferred_city", cityFilter);
 
       // Paged: MTD totals must cover every row, not the first 1000.
-      const revenueRows = fetchAllPaged<any>((from, to) => {
-        let q = supabase
-          .from("revenue_transactions")
-          .select("id, amount, transaction_type")
-          .eq("status", "confirmed")
-          .gte("revenue_date", monthFromDay)
-          .lte("revenue_date", monthToDay)
-          .order("revenue_date", { ascending: true });
-        if (cityFilter) q = q.eq("city", cityFilter);
-        return q.range(from, to);
-      });
+      const revenueRows = fetchRecognizedAdminRevenue(monthFromDay, monthToDay, cityFilter || undefined);
 
       const hoursRows = fetchAllPaged<any>((from, to) => {
         let q = supabase
@@ -119,7 +109,6 @@ function useAdminDashboardStats(cityFilter: string) {
         hoursData,
         { data: bookingsData },
         attention,
-        membershipTerms,
       ] = await Promise.all([
         totalBookingsQuery,
         membersQuery,
@@ -127,19 +116,13 @@ function useAdminDashboardStats(cityFilter: string) {
         hoursRows,
         upcomingQuery,
         attentionQuery,
-        fetchMembershipTerms(monthToDay, cityFilter || undefined),
       ]);
 
       // Net revenue. Refunds are stored negative, so they subtract themselves;
       // legacy rows stored positive are normalised here so old months still net
       // out correctly.
       // Memberships count month by month over their validity, same as the revenue report.
-      const recognized = applyMembershipRecognition(revData, membershipTerms, monthFromDay, monthToDay).rows;
-      const revenue = recognized.reduce((sum: number, t: any) => {
-        const amount = Number(t.amount ?? 0);
-        if (t.transaction_type === "refund") return sum - Math.abs(amount);
-        return sum + amount;
-      }, 0);
+      const revenue = revenueTotals(revData.rows).netRevenue;
 
       const hoursSold = hoursData.reduce(
         (sum: number, b: any) => sum + (b.duration_minutes ?? 0),
@@ -196,6 +179,7 @@ function useAdminDashboardStats(cityFilter: string) {
         totalBookings: totalBookings ?? 0,
         memberCount: memberCount ?? 0,
         revenue,
+        missingTaxCount: revData.missingTaxCount + revData.missingMembershipTaxCount,
         hoursSold,
         upcomingBookings: (bookingsData ?? []).map((b) => {
           const profile = profilesMap[b.user_id];
@@ -277,7 +261,7 @@ export function AdminDashboardTab({ onNavigate }: AdminDashboardTabProps = {}) {
           {
             label: "Revenue (month)",
             value: formatAmount(data?.revenue ?? 0),
-            sub: "",
+            sub: (data?.missingTaxCount ?? 0) > 0 ? `Excl. GST · ${data?.missingTaxCount} tax records missing` : "Excl. GST",
             icon: IndianRupee,
           },
         ]

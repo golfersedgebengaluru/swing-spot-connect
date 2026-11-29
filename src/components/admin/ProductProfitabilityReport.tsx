@@ -10,6 +10,7 @@ import { useDefaultCurrency } from "@/hooks/useCurrency";
 import { useProductCategories } from "@/hooks/useProductCategories";
 import { useProductCostPrices } from "@/hooks/useCostPrice";
 import { Button } from "@/components/ui/button";
+import { cataloguePriceBeforeGst } from "@/lib/admin-revenue";
 
 interface Props {
   city?: string;
@@ -58,7 +59,7 @@ export function ProductProfitabilityReport({ city }: Props) {
     }
     return list
       .map((p) => {
-        const sellingPrice = Number(p.price) || 0;
+        const sellingPrice = cataloguePriceBeforeGst(Number(p.price) || 0, Number(p.gst_rate) || 0);
         const costPrice = costPriceMap?.get(p.id) ?? 0;
         const margin = sellingPrice - costPrice;
         const marginPct = sellingPrice > 0 ? (margin / sellingPrice) * 100 : 0;
@@ -100,7 +101,7 @@ export function ProductProfitabilityReport({ city }: Props) {
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Avg. Margin</p>
+            <p className="text-xs text-muted-foreground">Avg. provisional margin</p>
             <p className={`text-2xl font-bold ${avgMargin >= 0 ? "text-green-600" : "text-destructive"}`}>
               {avgMargin.toFixed(1)}%
             </p>
@@ -108,13 +109,15 @@ export function ProductProfitabilityReport({ city }: Props) {
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Total Spread</p>
+            <p className="text-xs text-muted-foreground">Provisional spread</p>
             <p className="text-2xl font-bold text-foreground">
               {currency.format(totalRevenuePotential - totalCost)}
             </p>
           </CardContent>
         </Card>
       </div>
+
+      <p className="text-xs text-muted-foreground">Selling prices exclude GST. Costs remain as recorded; cost GST recoverability is unconfirmed.</p>
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
@@ -156,8 +159,8 @@ export function ProductProfitabilityReport({ city }: Props) {
                     <TableHead>Product</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead>Location</TableHead>
-                    <TableHead className="text-right">Cost Price</TableHead>
-                    <TableHead className="text-right">Selling Price</TableHead>
+                    <TableHead className="text-right">Cost as recorded</TableHead>
+                    <TableHead className="text-right">Selling price excl. GST</TableHead>
                     <TableHead className="text-right cursor-pointer select-none" onClick={() => toggleSort("margin")}>
                       <span className="inline-flex items-center gap-1">Margin <ArrowUpDown className="h-3 w-3" /></span>
                     </TableHead>

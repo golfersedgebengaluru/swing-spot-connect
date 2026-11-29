@@ -1,9 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { applyMembershipRecognition, isEarnedMembershipRow } from "@/lib/membership-recognition";
-import { fetchMembershipTerms } from "@/hooks/useMemberships";
+import { isEarnedMembershipRow } from "@/lib/membership-recognition";
+import { fetchRecognizedAdminRevenue } from "@/hooks/useAdminRevenue";
+import { allocateNetLines, revenueTotals, type RecordedTaxLine } from "@/lib/admin-revenue";
 import { supabase } from "@/integrations/supabase/client";
 import { reportDayRange } from "@/lib/report-period";
-import { fetchAllPaged, fetchAllByIds } from "@/lib/supabase-paging";
+import { fetchAllByIds } from "@/lib/supabase-paging";
 import {
   aggregateSales,
   type SalesInvoiceLine,
@@ -180,7 +181,7 @@ export function useRevenueTransactions(filters?: {
           : null;
 
       let query = supabase
-        .from("revenue_transactions")
+        .from("admin_revenue_tax_rows")
         .select("*", { count: "exact" })
         .neq("transaction_type", "hours_deduction")
         .order("revenue_date", { ascending: false })
@@ -211,85 +212,20 @@ export function useRevenueSummary(startDate?: string, endDate?: string, city?: s
       // Revenue belongs to its business date: the invoice date when an invoice
       // exists, else the IST day it was captured. A back-dated invoice entered
       // today therefore lands in the month it is dated for.
-      const { fromDay, toDay } = reportDayRange(startDate!, endDate!);
-
-      // Paged: totals must cover every row in the period, not the first 1000.
-      const transactions = await fetchAllPaged<any>((from, to) => {
-        let q = supabase
-          .from("revenue_transactions")
-          .select("id, transaction_type, amount, status, user_id, guest_name, guest_email, created_at, revenue_date, booking_id, hours_transaction_id, product_id")
-          .neq("transaction_type", "hours_deduction")
-          .gte("revenue_date", fromDay)
-          .lte("revenue_date", toDay)
-          .order("revenue_date", { ascending: true });
-        if (city) q = q.eq("city", city);
-        return q.range(from, to);
-      });
-
-      // Memberships count month by month over their validity, not on the sale day.
-      const recognition = applyMembershipRecognition(
-        transactions.filter((t) => t.status === "confirmed"),
-        await fetchMembershipTerms(toDay, city),
-        fromDay,
-        toDay,
-      );
+      if (!startDate || !endDate) throw new Error("Reporting dates required");
+      const { fromDay, toDay } = reportDayRange(startDate, endDate);
+      const recognition = await fetchRecognizedAdminRevenue(fromDay, toDay, city);
       const confirmed: any[] = recognition.rows;
 
       // Refunds are stored as negative amounts. `totalRefunds` is still reported
       // as a positive magnitude (that is what the screens display), and legacy
       // rows that were stored positive are read through Math.abs so historical
       // months keep the same net figure.
-      const totalRevenue = confirmed
-        .filter((t) => t.transaction_type !== "refund")
-        .reduce((sum, t) => sum + Number(t.amount), 0);
-
-      const totalRefunds = confirmed
-        .filter((t) => t.transaction_type === "refund")
-        .reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+      const { totalRevenue, totalRefunds, netRevenue } = revenueTotals(confirmed);
 
       const byType: Record<string, number> = {};
       for (const t of confirmed) {
-        byType[t.transaction_type] = (byType[t.transaction_type] || 0) + Number(t.amount);
-      }
-
-      const byUser: Record<string, { name: string; amount: number; count: number }> = {};
-      const byGuest: Record<string, { name: string; email: string; amount: number; count: number }> = {};
-
-      for (const t of confirmed.filter((t) => t.transaction_type !== "refund")) {
-        if (t.user_id) {
-          if (!byUser[t.user_id]) byUser[t.user_id] = { name: "", amount: 0, count: 0 };
-          byUser[t.user_id].amount += Number(t.amount);
-          byUser[t.user_id].count += 1;
-        } else if (t.guest_name) {
-          const key = t.guest_email || t.guest_name;
-          if (!byGuest[key]) byGuest[key] = { name: t.guest_name, email: t.guest_email || "", amount: 0, count: 0 };
-          byGuest[key].amount += Number(t.amount);
-          byGuest[key].count += 1;
-        }
-      }
-
-      const userIds = Object.keys(byUser);
-      if (userIds.length > 0) {
-        // Paged: a capped profiles read left customer names blank once the
-        // member list passed 1000 rows.
-        const profiles = await fetchAllPaged<any>((from, to) =>
-          supabase
-            .from("profiles")
-            .select("id, user_id, display_name, email, user_type")
-            .order("id", { ascending: true })
-            .range(from, to),
-        );
-        const dualMap = new Map<string, string>();
-        for (const p of profiles) {
-          const name = p.display_name || p.email || "";
-          if (p.user_id) dualMap.set(p.user_id, name);
-          dualMap.set(p.id, name);
-        }
-        for (const uid of userIds) {
-          if (byUser[uid]) {
-            byUser[uid].name = dualMap.get(uid) || "";
-          }
-        }
+        byType[t.transaction_type] = (byType[t.transaction_type] || 0) + (t.transaction_type === "refund" ? -Math.abs(Number(t.amount)) : Number(t.amount));
       }
 
 
@@ -318,7 +254,8 @@ export function useRevenueSummary(startDate?: string, endDate?: string, city?: s
             supabase
               .from("invoices")
               .select("id, revenue_transaction_id")
-              .in("revenue_transaction_id", batch),
+              .in("revenue_transaction_id", batch)
+              .eq("status", "issued"),
         );
 
         const txnByInvoice = new Map<string, string>();
@@ -328,10 +265,10 @@ export function useRevenueSummary(startDate?: string, endDate?: string, city?: s
 
         const invoiceIds = [...txnByInvoice.keys()];
         if (invoiceIds.length > 0) {
-          const lineItems = await fetchAllByIds<any>(invoiceIds, (batch) =>
+          const lineItems = await fetchAllByIds<RecordedTaxLine & { id: string }>(invoiceIds, (batch) =>
             supabase
               .from("invoice_line_items")
-              .select("id, invoice_id, line_total, product_id")
+              .select("id, invoice_id, line_total, product_id, cgst_amount, sgst_amount, igst_amount")
               .in("invoice_id", batch),
           );
           for (const li of lineItems) {
@@ -342,6 +279,10 @@ export function useRevenueSummary(startDate?: string, endDate?: string, city?: s
             linesByTransaction.set(txnId, [...(linesByTransaction.get(txnId) ?? []), li]);
             if (li.product_id) fallbackProductIds.push(li.product_id);
           }
+        }
+        for (const [txnId, lines] of linesByTransaction) {
+          const row = confirmed.find(t => t.id === txnId);
+          if (row) linesByTransaction.set(txnId, allocateNetLines(lines as RecordedTaxLine[], Number(row.amount)));
         }
       }
 
@@ -374,18 +315,17 @@ export function useRevenueSummary(startDate?: string, endDate?: string, city?: s
       return {
         totalRevenue,
         totalRefunds,
-        netRevenue: totalRevenue - totalRefunds,
+        netRevenue,
         byType,
         byCategory: sales.byCategory,
         byCategoryRows: sales.byCategoryRows,
         bySku: sales.bySku,
         byVendor: sales.byVendor,
-        byUser,
-        byGuest,
         membershipEarned: recognition.earned,
         membershipDeferred: recognition.deferred,
         membershipGst: recognition.gst,
-        totalCount: transactions.length,
+        missingTaxCount: recognition.missingTaxCount + recognition.missingMembershipTaxCount,
+        totalCount: recognition.transactionCount,
       };
     },
     enabled: !!startDate && !!endDate,

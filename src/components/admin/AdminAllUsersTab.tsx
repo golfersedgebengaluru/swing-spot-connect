@@ -91,11 +91,13 @@ function BookingTransactionHistory({ userId, profileId, city }: { userId: string
       if (bookingError) throw bookingError;
       const bookingIds = (bookings ?? []).map((b: any) => b.id);
       let revenue = bookingRevenueTotals([]);
+      let missingTaxCount = 0;
       if (bookingIds.length) {
-        const { data: txs, error } = await supabase.from("revenue_transactions")
-          .select("booking_id, amount, currency").in("booking_id", bookingIds).eq("status", "confirmed");
+        const { data: txs, error } = await supabase.from("admin_revenue_tax_rows")
+          .select("booking_id, net_amount, currency").in("booking_id", bookingIds).eq("status", "confirmed");
         if (error) throw error;
-        revenue = bookingRevenueTotals(txs ?? []);
+        missingTaxCount = (txs ?? []).filter(t => t.net_amount == null).length;
+        revenue = bookingRevenueTotals((txs ?? []).filter(t => t.net_amount != null).map(t => ({ booking_id: t.booking_id, amount: Number(t.net_amount), currency: t.currency })));
       }
       // Sort ascending for running total, then reverse for display
       const sortedAsc = [...(bookings ?? [])].sort(
@@ -107,7 +109,7 @@ function BookingTransactionHistory({ userId, profileId, city }: { userId: string
         for (const [currency, amount] of Object.entries(amounts)) running[currency] = (running[currency] ?? 0) + amount;
         return { ...b, amounts, running_total: { ...running } };
       });
-      return { rows: withTotals.reverse(), grandTotal: revenue.total };
+      return { rows: withTotals.reverse(), grandTotal: revenue.total, missingTaxCount };
 
     },
   });
@@ -120,8 +122,9 @@ function BookingTransactionHistory({ userId, profileId, city }: { userId: string
     <div className="space-y-2">
       <div className="flex items-center justify-between text-sm border-b pb-2">
         <span className="text-muted-foreground">{data.rows.length} booking{data.rows.length !== 1 ? "s" : ""}</span>
-        <span className="font-medium">Net booking revenue: {fmt(data.grandTotal)}</span>
+        <span className="font-medium">Net booking revenue excl. GST: {fmt(data.grandTotal)}</span>
       </div>
+      {data.missingTaxCount > 0 && <p className="text-xs text-destructive">{data.missingTaxCount} entries excluded: tax records missing.</p>}
       <div className="space-y-2 max-h-[60vh] overflow-y-auto">
         {data.rows.map((b: any) => (
           <div key={b.id} className="flex items-center justify-between rounded-md border p-2 text-sm">
@@ -392,8 +395,8 @@ export function AdminAllUsersTab() {
         const link = document.createElement("a"); link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url);
       };
       download(customerReportCsv(rows), "customers.csv", "text/csv;charset=utf-8");
-      download(JSON.stringify({ ...reportArgs, as_of: report.as_of, locations: report.cities, timezone: report.timezone, customers: rows.length, reconciliation: report.reconciliation, unlinked_revenue: report.unlinked_revenue, missing_revenue_date: report.missing_revenue_date,
-        definitions: { visits: "Past confirmed qualifying sessions, parent booking deduplicated; not verified attendance", spend: "Confirmed signed personal revenue by business revenue date, currencies separate, corporate billing excluded", balances: "Hours and points are current and account-wide", date_scope: "Visits, corporate visits and personal net spend use inclusive From/To bounds; blank bounds are unbounded; last visit and next booking remain current", channel: "Online only from explicit completed booking/payment links; otherwise Unknown" } }, null, 2), "customers-report-summary.json", "application/json");
+      download(JSON.stringify({ ...reportArgs, as_of: report.as_of, locations: report.cities, timezone: report.timezone, customers: rows.length, reconciliation: report.reconciliation, unlinked_revenue: report.unlinked_revenue, missing_revenue_date: report.missing_revenue_date, missing_tax_data: report.missing_tax_data,
+        definitions: { visits: "Past confirmed qualifying sessions, parent booking deduplicated; not verified attendance", spend: "Confirmed signed personal spend excluding recorded GST by business revenue date; currencies separate, corporate billing excluded; missing tax entries excluded and counted", balances: "Hours and points are current and account-wide", date_scope: "Visits, corporate visits and personal net spend use inclusive From/To bounds; blank bounds are unbounded; last visit and next booking remain current", channel: "Online only from explicit completed booking/payment links; otherwise Unknown" } }, null, 2), "customers-report-summary.json", "application/json");
     } catch (error) { toast({ title: "Export unavailable", description: error instanceof Error ? error.message : "Please retry.", variant: "destructive" }); }
     finally { setExporting(false); }
   };
@@ -648,6 +651,7 @@ export function AdminAllUsersTab() {
 
       <CustomerReportControls filters={reportFilters} onChange={value => { setReportFilters(value); setPage(0); }} report={report} exporting={exporting} onExport={exportCustomers} />
       {reportError && <p role="alert" className="text-sm text-destructive">Customer report unavailable: {reportError.message}</p>}
+      {(report?.missing_tax_data ?? 0) > 0 && <p role="status" className="text-sm text-destructive">{report?.missing_tax_data} spend entries excluded: tax records missing or ambiguous.</p>}
       {/* Main table */}
       {isLoading ? <Loader2 className="mx-auto h-8 w-8 animate-spin" /> : (
         <>
@@ -665,7 +669,7 @@ export function AdminAllUsersTab() {
                     <SortableHead label="Last visit · latest" sortKey="last-visit" sort={sort} onSort={toggleSort} />
                     <SortableHead label="Next booking · confirmed" sortKey="next-booking" sort={sort} onSort={toggleSort} />
                     <SortableHead label="Visits" sortKey="period-visits" sort={sort} onSort={toggleSort} />
-                    <SortableHead label="Personal net spend" sortKey="spend" sort={sort} onSort={toggleSort} />
+                    <SortableHead label="Spend excl. GST" sortKey="spend" sort={sort} onSort={toggleSort} />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -790,7 +794,7 @@ export function AdminAllUsersTab() {
                         <TableCell className="whitespace-nowrap text-xs">{u.last_visit ? new Date(u.last_visit).toLocaleDateString(undefined, { timeZone: report?.timezone }) : "—"}</TableCell>
                         <TableCell className="whitespace-nowrap text-xs">{u.next_booking ? new Date(u.next_booking).toLocaleDateString(undefined, { timeZone: report?.timezone }) : "—"}</TableCell>
                         <TableCell>{u.visit_count}</TableCell>
-                        <TableCell className="min-w-36 text-xs">{formatCustomerSpend(u.period_spend)}</TableCell>
+                        <TableCell className="min-w-36 text-xs">{formatCustomerSpend(u.period_spend)}{u.period_missing_tax > 0 && <p className="text-destructive">{u.period_missing_tax} tax records missing</p>}</TableCell>
 
                       </TableRow>
                     );

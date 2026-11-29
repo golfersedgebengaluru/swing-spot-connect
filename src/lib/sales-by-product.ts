@@ -16,6 +16,8 @@
  *    always reconciles with the category tiles and with net revenue.
  */
 
+import { safeCsvCell } from "./spreadsheet-safe";
+
 export const UNCATEGORISED = "Uncategorised";
 export const UNLINKED_KEY = "__unlinked__";
 export const UNLINKED_LABEL = "Unlinked sales";
@@ -207,12 +209,11 @@ export function aggregateSales({
 
 /** RFC-4180 escaping — a product name with a comma must not shift columns. */
 export function csvCell(value: unknown): string {
-  const s = value === null || value === undefined ? "" : String(value);
-  return `"${s.replace(/"/g, '""')}"`;
+  return safeCsvCell(value);
 }
 
 export function salesToCsv(rows: SkuRow[]): string {
-  const header = ["Category", "SKU", "Product", "Vendor", "Units", "Net Revenue"];
+  const header = ["Category", "SKU", "Product", "Vendor", "Units", "Net Revenue (excluding GST)"];
   const body = rows.map((r) => [r.category, r.sku, r.name, r.vendorName, r.units, r.net]);
   const total = ["Total", "", "", "", rows.reduce((s, r) => s + r.units, 0), rows.reduce((s, r) => s + r.net, 0)];
   return [header, ...body, total].map((line) => line.map(csvCell).join(",")).join("\r\n");
