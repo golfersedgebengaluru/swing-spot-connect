@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { submitEmailAttempt } from "../_shared/email-delivery.ts";
+import { leagueEmailKey, leaguePaidAmount, reserveEmailAttempt } from "../_shared/league-email.ts";
 import { isServiceRoleToken } from "../_shared/trusted-caller.ts";
 import { authorizeEmailRequest, sanitizeSubject } from "./authorize.ts";
 
@@ -414,7 +415,7 @@ const TEMPLATES: Record<string, (data: Record<string, any>) => string> = {
             <tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Team</td><td style="padding:6px 0;color:#1a2332;font-size:14px;font-weight:600;text-align:right">${d.team_name}</td></tr>
             <tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Size</td><td style="padding:6px 0;color:#1a2332;font-size:14px;font-weight:600;text-align:right">${d.team_size} players</td></tr>
             ${d.invites_sent ? `<tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Invites Sent</td><td style="padding:6px 0;color:#1a2332;font-size:14px;font-weight:600;text-align:right">${d.invites_sent}</td></tr>` : ""}
-            ${d.amount_paid ? `<tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Amount Paid</td><td style="padding:6px 0;color:#1a2332;font-size:14px;font-weight:600;text-align:right">${d.currency || "INR"} ${d.amount_paid}${d.gst_mode === "exclusive" ? " + GST" : ""}</td></tr>` : ""}
+            ${d.amount_paid != null ? `<tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Amount Paid</td><td style="padding:6px 0;color:#1a2332;font-size:14px;font-weight:600;text-align:right">${leaguePaidAmount(d)}</td></tr>` : ""}
             ${d.payment_ref ? `<tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Payment Ref</td><td style="padding:6px 0;color:#1a2332;font-size:12px;font-weight:600;text-align:right;word-break:break-all">${d.payment_ref}</td></tr>` : ""}
           </table>
         </div>
@@ -473,7 +474,7 @@ const TEMPLATES: Record<string, (data: Record<string, any>) => string> = {
             ${d.location ? `<tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Location</td><td style="padding:6px 0;color:#1a2332;font-size:14px;font-weight:600;text-align:right">${d.location}</td></tr>` : ""}
             <tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Team Size</td><td style="padding:6px 0;color:#1a2332;font-size:14px;font-weight:600;text-align:right">${d.team_size} players</td></tr>
             ${d.invites_sent ? `<tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Invites Sent</td><td style="padding:6px 0;color:#1a2332;font-size:14px;font-weight:600;text-align:right">${d.invites_sent}</td></tr>` : ""}
-            ${d.amount_paid ? `<tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Amount Paid</td><td style="padding:6px 0;color:#1a2332;font-size:14px;font-weight:600;text-align:right">${d.currency || "INR"} ${d.amount_paid}${d.gst_mode === "exclusive" ? " + GST" : ""}</td></tr>` : ""}
+            ${d.amount_paid != null ? `<tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Amount Paid</td><td style="padding:6px 0;color:#1a2332;font-size:14px;font-weight:600;text-align:right">${leaguePaidAmount(d)}</td></tr>` : ""}
             ${d.payment_ref ? `<tr><td style="padding:6px 0;color:#6b7a8d;font-size:14px">Payment Ref</td><td style="padding:6px 0;color:#1a2332;font-size:12px;font-weight:600;text-align:right;word-break:break-all">${d.payment_ref}</td></tr>` : ""}
           </table>
         </div>
@@ -830,16 +831,30 @@ Deno.serve(async (req) => {
     const senderEmail = senderMap["sender_email"] || "notify@golfersedge.in";
     const senderName = senderMap["sender_name"] || "Golfer's Edge";
 
-    // Create pending log entry
-    const { data: logEntry, error: logError } = await supabaseAdmin.from("email_log").insert({
+    // Older deployed paid finalizers supplied a payment reference but no registration id.
+    let registrationId: unknown = body.registration_id;
+    if (isService && !registrationId && ["league_team_created", "admin_league_registration"].includes(template) && data.payment_ref) {
+      const { data: registration, error } = await supabaseAdmin.from("legacy_league_team_registrations")
+        .select("id").eq("razorpay_payment_id", String(data.payment_ref)).maybeSingle();
+      if (error) throw new Error("Unable to resolve registration notification");
+      registrationId = registration?.id;
+    }
+    const key = leagueEmailKey(isService, registrationId, template, recipientEmail);
+    const attempt = await reserveEmailAttempt(key, () => supabaseAdmin.from("email_log").insert({
       user_id: user_id || "00000000-0000-0000-0000-000000000000",
       recipient_email: recipientEmail,
       template,
       subject: finalSubject,
       status: "pending",
       metadata: { data },
-    }).select("id").single();
-    if (logError || !logEntry?.id) throw new Error("Unable to record email attempt");
+      ...(key ? { idempotency_key: key } : {}),
+    }).select("id").single(), (sendKey) => supabaseAdmin.from("email_log")
+      .select("id, status, error_message").eq("idempotency_key", sendKey).single());
+    if (!attempt.claimed) {
+      return new Response(JSON.stringify({ success: !attempt.error, status: attempt.error ? "failed" : "deduplicated", previous_status: attempt.status, ...(attempt.error ? { error: attempt.error } : {}) }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     // Send via Resend
     const resendId = await submitEmailAttempt(() => fetch("https://api.resend.com/emails", {
@@ -858,7 +873,7 @@ Deno.serve(async (req) => {
       const { error } = await supabaseAdmin.from("email_log").update({
         status,
         ...(status === "sent" ? { resend_id: details } : { error_message: details }),
-      }).eq("id", logEntry.id);
+      }).eq("id", attempt.id);
       if (error) throw error;
     });
 

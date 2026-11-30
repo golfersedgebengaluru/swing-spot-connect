@@ -1594,6 +1594,7 @@ export type Database = {
           created_at: string
           error_message: string | null
           id: string
+          idempotency_key: string | null
           metadata: Json | null
           recipient_email: string
           resend_id: string | null
@@ -1607,6 +1608,7 @@ export type Database = {
           created_at?: string
           error_message?: string | null
           id?: string
+          idempotency_key?: string | null
           metadata?: Json | null
           recipient_email: string
           resend_id?: string | null
@@ -1620,6 +1622,7 @@ export type Database = {
           created_at?: string
           error_message?: string | null
           id?: string
+          idempotency_key?: string | null
           metadata?: Json | null
           recipient_email?: string
           resend_id?: string | null

@@ -305,3 +305,8 @@
 - [x] Test mixed GST, refunds, memberships, dates, identity and city scope; 138 files / 1,213 tests passed, signed-in dashboard/Revenue/P&L/Finance/CSV verified and mobile checked
 - [ ] Expense/cost GST recoverability requires owner's answer; keep recorded costs and label profit/margins provisional until confirmed
 - [ ] Publish matching report labels when owner requests publishing; reporting database calculations already applied
+
+## League registration emails (approved 30 November)
+- [x] Correct captain/admin paid totals using recorded GST; add durable event/template/recipient claims across paid, free and managed registration emails
+- [x] Full regressions: 140 files / 1,236 tests passed; actual captain/admin templates rendered on desktop/mobile; live concurrent current/legacy calls deduplicated without sending new notices
+- [x] Deploy email sender, league service, Razorpay webhook and payment reconciler; existing payments and original notices unchanged

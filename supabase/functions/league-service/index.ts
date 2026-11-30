@@ -40,6 +40,7 @@ async function sendTeamCreationEmails(opts: {
   serviceKey: string
   origin: string
   captainUserId: string
+  registrationId: string
   captainEmail: string | null
   captainName: string | null
   leagueName: string
@@ -57,7 +58,7 @@ async function sendTeamCreationEmails(opts: {
   }
   const post = (body: Record<string, unknown>) =>
     fetch(`${opts.supabaseUrl}/functions/v1/send-notification-email`, {
-      method: 'POST', headers, body: JSON.stringify(body),
+      method: 'POST', headers, body: JSON.stringify({ ...body, registration_id: opts.registrationId }),
     }).then((r) => r.ok ? null : r.text().then((t) => console.error('[league email] failed', body.template, r.status, t)))
       .catch((e) => console.error('[league email] error', body.template, e))
 
@@ -142,7 +143,7 @@ async function sendManagedTeamEmails(opts: {
   const adminSupabase = createClient(opts.supabaseUrl, opts.serviceKey, { auth: { persistSession: false } })
   const post = (body: Record<string, unknown>) =>
     fetch(`${opts.supabaseUrl}/functions/v1/send-notification-email`, {
-      method: 'POST', headers, body: JSON.stringify(body),
+      method: 'POST', headers, body: JSON.stringify({ ...body, registration_id: opts.registrationId }),
     }).then((r) => r.ok ? null : r.text().then((t) => console.error('[managed email] failed', body.template, r.status, t)))
       .catch((e) => console.error('[managed email] error', body.template, e))
 
@@ -264,6 +265,7 @@ async function sendManagedMemberWelcome(opts: {
       recipient_email: (m as any).email,
       template: 'league_managed_team_welcome',
       subject: `You've been added to "${(reg as any)?.team_name}" — ${(league as any)?.name || 'League'}`,
+      registration_id: m.team_registration_id,
       data: {
         display_name: (m as any).display_name,
         league_name: (league as any)?.name || 'League',
@@ -4244,6 +4246,7 @@ Deno.serve(async (req) => {
           ])
           const origin = req.headers.get('origin') || req.headers.get('referer') || 'https://golfersedge.golf-collective.com'
           await sendTeamCreationEmails({
+            registrationId: regId,
             supabaseUrl: Deno.env.get('SUPABASE_URL')!,
             serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
             origin: origin.replace(/(https?:\/\/[^/]+).*/, '$1'),

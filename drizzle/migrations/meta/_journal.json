@@ -281,6 +281,13 @@
       "when": 1796041434988,
       "tag": "0039_booking_headcounts",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796042912610,
+      "tag": "0040_league_email_idempotency",
+      "breakpoints": true
     }
   ]
 }

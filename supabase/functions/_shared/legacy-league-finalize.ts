@@ -240,7 +240,7 @@ export async function finalizeLegacyTeamRegistration(input: LegacyTeamFinalizeIn
         ? admin.from("league_locations").select("name").eq("id", input.locationId).maybeSingle()
         : Promise.resolve({ data: null }),
       admin.from("legacy_league_team_registrations")
-        .select("total_amount, currency, gst_mode, razorpay_payment_id, league_city_id")
+        .select("total_amount, taxable_amount, gst_amount, currency, gst_mode, razorpay_payment_id, league_city_id")
         .eq("id", input.registrationId).maybeSingle(),
       admin.from("user_roles").select("user_id").eq("role", "admin"),
     ]);
@@ -261,16 +261,19 @@ export async function finalizeLegacyTeamRegistration(input: LegacyTeamFinalizeIn
       Authorization: `Bearer ${input.serviceKey}`,
       apikey: input.serviceKey,
     };
-    const post = (body: Record<string, unknown>) =>
-      fetch(`${input.supabaseUrl}/functions/v1/send-notification-email`, {
+    const post = async (body: Record<string, unknown>) => {
+      try {
+        const response = await fetch(`${input.supabaseUrl}/functions/v1/send-notification-email`, {
         method: "POST",
         headers,
-        body: JSON.stringify(body),
-      })
-        .then((r) =>
-          r.ok ? null : r.text().then((t) => console.error("[legacy-finalize email] failed", body.template, r.status, t)),
-        )
-        .catch((e) => console.error("[legacy-finalize email] error", body.template, e));
+        body: JSON.stringify({ ...body, registration_id: input.registrationId }),
+        });
+        const result = await response.json();
+        if (!response.ok || result.success !== true || result.error) {
+          console.error("[legacy-finalize email] failed", body.template, response.status, result.error || result.status);
+        }
+      } catch (e) { console.error("[legacy-finalize email] error", body.template, e); }
+    };
 
     const tasks: Promise<unknown>[] = [];
     const captainEmail = (captainProfile as any)?.email ?? null;
@@ -296,6 +299,8 @@ export async function finalizeLegacyTeamRegistration(input: LegacyTeamFinalizeIn
             invites_sent: input.inviteEmails.length,
             join_url: joinUrl,
             amount_paid: amountPaid,
+            taxable_amount: regRow?.taxable_amount ?? null,
+            gst_amount: regRow?.gst_amount ?? null,
             currency,
             gst_mode: gstMode,
             payment_ref: paymentRef,
@@ -383,6 +388,8 @@ export async function finalizeLegacyTeamRegistration(input: LegacyTeamFinalizeIn
               team_size: input.teamSize,
               invites_sent: input.inviteEmails.length,
               amount_paid: amountPaid,
+              taxable_amount: regRow?.taxable_amount ?? null,
+              gst_amount: regRow?.gst_amount ?? null,
               currency,
               gst_mode: gstMode,
               payment_ref: paymentRef,
