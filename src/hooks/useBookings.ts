@@ -3,6 +3,7 @@ import { useEffect, useMemo } from "react";
 import type { SlotAvailability } from "@/lib/bay-types";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { bookingPeopleLabel } from "@/lib/booking-headcount";
 
 export function useBays() {
   return useQuery({
@@ -131,6 +132,7 @@ export function useCreateBooking() {
       bay_id: string;
       bay_name?: string;
       session_type?: string;
+      num_players?: number;
       payment_method?: string;
     }) => {
       // calendar_email is optional and resolved server-side from bay_id.
@@ -451,6 +453,7 @@ export function useAllBookings() {
           user_type: prof?.user_type || "non-registered",
           corporate_name: b.corporate_account_id ? corpMap.get(b.corporate_account_id) || null : null,
           bay_name: bayMap.get(b.bay_id) || null,
+          people_label: bookingPeopleLabel(b, bookings ?? []),
         };
       });
     },

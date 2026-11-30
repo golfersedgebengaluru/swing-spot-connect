@@ -64,6 +64,7 @@ export interface ScheduleItem {
   end_time: string;
   label: string | null;
   session_type: string | null;
+  people_label?: string;
   on_google: boolean;
 }
 

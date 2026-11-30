@@ -158,6 +158,7 @@ Deno.serve(async (req) => {
           bay_id: row.bay_id,
           bay_name: row.bay_name,
           session_type: row.session_type,
+          num_players: row.num_players,
           guest_name: row.guest_name,
           guest_email: row.guest_email,
           guest_phone: row.guest_phone,

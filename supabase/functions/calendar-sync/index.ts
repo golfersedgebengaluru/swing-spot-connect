@@ -4,6 +4,7 @@ import { customerOpeningHoursError } from "../_shared/opening-hours.ts";
 import { icsLinkLifetimeSeconds } from "../_shared/ics-link.ts";
 import { bookingDurationMinutes } from "../_shared/checkout-pricing.ts";
 import { memberAgeConsentAllowed } from "../_shared/age-consent.ts";
+import { headcountDescription, validateHeadcount } from "../_shared/booking-headcount.ts";
 import { resolveProfileDisplayName } from "./profile-lookup.ts";
 import { resolveCorporateTag } from "./corporate-tag.ts";
 import {
@@ -166,6 +167,36 @@ async function updateEvent(
   const data = await res.json();
   if (!res.ok) throw new Error(`Calendar update error: ${JSON.stringify(data)}`);
   return data;
+}
+
+/** Read and patch only headcount metadata, never the event's time or billing. */
+async function refreshBookingHeadcount(admin: ReturnType<typeof createAdminClient>, token: string, bookingId: string): Promise<{ description: string } | undefined> {
+  const { data: booking, error } = await admin.from("bookings").select("id, city, bay_id, session_type, num_players, calendar_event_id, parent_booking_id").eq("id", bookingId).maybeSingle();
+  if (error) throw error;
+  if (!booking) throw new Error("Booking not found");
+  if (booking.parent_booking_id) return refreshBookingHeadcount(admin, token, booking.parent_booking_id);
+  if (!booking.calendar_event_id) return;
+  const calendar = await resolveCalendarEmail(admin, { bay_id: booking.bay_id, city: booking.city });
+  if (!calendar) throw new Error("Calendar is not configured");
+  const { data: children, error: childError } = await admin.from("bookings").select("id, parent_booking_id, session_type, num_players, status").eq("parent_booking_id", booking.id);
+  if (childError) throw childError;
+  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar)}/events/${encodeURIComponent(booking.calendar_event_id)}`;
+  const existing = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!existing.ok) throw new Error(`Calendar read [${existing.status}]: ${await existing.text()}`);
+  const event = await existing.json();
+  const description = headcountDescription(event.description, booking, children ?? []);
+  if (description !== event.description) {
+    const patched = await fetch(url, { method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ description }) });
+    if (!patched.ok) throw new Error(`Calendar update [${patched.status}]: ${await patched.text()}`);
+    await patched.text();
+  }
+  return { description };
+}
+
+async function refreshParentHeadcount(admin: ReturnType<typeof createAdminClient>, token: string, parentId: string | null | undefined): Promise<string | null> {
+  if (!parentId) return null;
+  try { await refreshBookingHeadcount(admin, token, parentId); return null; }
+  catch (error) { console.error("Parent calendar headcount refresh failed:", (error as Error).message); return "Booking saved, but the parent calendar headcount needs a retry."; }
 }
 
 /**
@@ -1023,6 +1054,7 @@ Deno.serve(async (req) => {
         backdated, // true for corporate accounting entries in the past
         parent_booking_id, // set when adding a participant to an existing booking
       } = params;
+      const numPlayers = validateHeadcount(num_players, session_type);
       // Never trust a caller-chosen calendar: always use the bay's configured one.
       let calendar_email: string | null = null;
       const isDeferred = billing_status === "deferred";
@@ -1239,6 +1271,7 @@ Deno.serve(async (req) => {
           duration_minutes,
           status: isBackdated ? "completed" : "confirmed",
           session_type: session_type || "practice",
+          num_players: numPlayers,
           bay_id: bay_id || null,
           calendar_event_id: calendarEventId,
           note: noteParts.join(" "),
@@ -1346,7 +1379,7 @@ Deno.serve(async (req) => {
           const calTz = await getCalendarTimezone(accessToken, calendar_email);
           const summary = `${bay_name || city} - ${guest_name} (${bracketTag})`;
           const amtPaid = params.amount != null ? `${params.currency || "INR"} ${Number(params.amount).toFixed(2)}` : "N/A";
-          const desc = `Guest booking by ${guest_name}\nEmail: ${guest_email}\nPhone: ${guest_phone}\nNumber of persons: ${num_players ?? 1}\nAmount paid: ${amtPaid}`;
+          const desc = headcountDescription(`Guest booking by ${guest_name}\nEmail: ${guest_email}\nPhone: ${guest_phone}\nAmount paid: ${amtPaid}`, booking);
           const calEvent = await createEvent(accessToken, calendar_email, summary, start_time, end_time, calTz, desc);
           calendarEventId = calEvent.id;
           await adminClient.from("bookings").update({ calendar_event_id: calendarEventId }).eq("id", booking.id);
@@ -1358,6 +1391,11 @@ Deno.serve(async (req) => {
 
 
       // Get timezone once for notifications (reuse cached access token if available)
+      let headcountWarning: string | null = null;
+      if (isParticipant && serviceAccountKeyStr) {
+        try { headcountWarning = await refreshParentHeadcount(adminClient, await getAccessToken(JSON.parse(serviceAccountKeyStr)), parent_booking_id); }
+        catch (error) { console.error("Parent headcount token failed:", (error as Error).message); headcountWarning = "Booking saved, but the parent calendar headcount needs a retry."; }
+      }
       let calTzNotify = "UTC";
       try {
         if (calendar_email && serviceAccountKeyStr) {
@@ -1442,7 +1480,7 @@ Deno.serve(async (req) => {
         }
       }
 
-      return new Response(JSON.stringify({ booking }), {
+      return new Response(JSON.stringify({ booking, calendar_warning: headcountWarning }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -1568,6 +1606,7 @@ Deno.serve(async (req) => {
             duration_minutes: row.duration_minutes,
             status: "confirmed",
             session_type: row.session_type || "practice",
+            num_players: validateHeadcount(row.num_players, row.session_type),
             bay_id: row.bay_id || null,
             calendar_event_id: null,
             note: "[Auto-finalized by payment webhook]",
@@ -1618,7 +1657,7 @@ Deno.serve(async (req) => {
             const calTz = await getCalendarTimezone(accessToken, calendar_email);
             notifyTz = calTz || notifyTz;
             const summary = `${bayLabel} - ${row.display_name || "Member"}${isCoaching ? " (Coaching)" : ""}`;
-            const desc = `Booked by ${row.display_name || "Member"} via Golfer's Edge${isCoaching ? " - Coaching Session" : ""}`;
+            const desc = headcountDescription(`Booked by ${row.display_name || "Member"} via Golfer's Edge${isCoaching ? " - Coaching Session" : ""}`, booking);
             const calEvent = await createEvent(accessToken, calendar_email, summary, row.start_time, row.end_time, calTz, desc);
             await adminClient.from("bookings").update({ calendar_event_id: calEvent.id }).eq("id", booking.id);
           }
@@ -1817,13 +1856,20 @@ Deno.serve(async (req) => {
       const adminClient = createAdminClient();
       const { data: booking } = await adminClient
         .from("bookings")
-        .select("id, city, bay_id, user_id, start_time, end_time, session_type, status, calendar_event_id, parent_booking_id")
+        .select("id, city, bay_id, user_id, start_time, end_time, session_type, num_players, status, calendar_event_id, parent_booking_id")
         .eq("id", String(params.booking_id ?? ""))
         .maybeSingle();
       if (!booking) return new Response(JSON.stringify({ error: "Booking not found" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
       const { data: allowed } = await adminClient.rpc("has_city_access", { _user_id: userId, _city: booking.city });
       if (!allowed) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-      if (booking.calendar_event_id) return new Response(JSON.stringify({ status: "already_synced" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      if (booking.calendar_event_id || booking.parent_booking_id) {
+        try {
+          const result = await refreshBookingHeadcount(adminClient, accessToken, booking.id);
+          return new Response(JSON.stringify({ status: "synced", ...result }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        } catch (error) {
+          return new Response(JSON.stringify({ error: (error as Error).message }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      }
       if (booking.parent_booking_id || !["confirmed", "pending"].includes(booking.status)) {
         return new Response(JSON.stringify({ error: "This booking does not need a calendar entry" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
@@ -1838,9 +1884,10 @@ Deno.serve(async (req) => {
           accessToken, calendarEmail,
           `${bay?.name || booking.city} - ${who || "Booking"}${isCoaching ? " (Coaching)" : ""}`,
           booking.start_time, booking.end_time, calTz,
-          "Copy of a Golfer's Edge booking. The app calendar is the record of truth.",
+          headcountDescription("Copy of a Golfer's Edge booking. The app calendar is the record of truth.", booking),
         );
         await adminClient.from("bookings").update({ calendar_event_id: calEvent.id }).eq("id", booking.id).is("calendar_event_id", null);
+        await refreshBookingHeadcount(adminClient, accessToken, booking.id);
         return new Response(JSON.stringify({ status: "synced" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
       } catch (e) {
         console.error(`[calendar-sync] sync_booking_to_google failed booking=${booking.id}: ${(e as Error).message}`);
@@ -1873,6 +1920,7 @@ Deno.serve(async (req) => {
 
     if (action === "create_booking") {
       const { start_time, end_time, city, bay_id, bay_name, display_name, session_type, payment_method, user_id_override, parent_booking_id } = params;
+      const numPlayers = validateHeadcount(params.num_players, session_type);
       // Hours are charged for the slot actually reserved, never a caller-supplied duration.
       const duration_minutes = bookingDurationMinutes(String(start_time ?? ""), String(end_time ?? ""));
       if (duration_minutes === null || (params.duration_minutes != null && Number(params.duration_minutes) !== duration_minutes)) {
@@ -2045,6 +2093,7 @@ Deno.serve(async (req) => {
         status: bookingStatus,
         calendar_event_id: null,
         session_type: session_type || "practice",
+        num_players: numPlayers,
         parent_booking_id: parent_booking_id || null,
         note: noteSuffix,
       };
@@ -2068,7 +2117,7 @@ Deno.serve(async (req) => {
       let calEventId: string | null = null;
       if (!isParticipant && calendar_email) {
         try {
-          const calEvent = await createEvent(accessToken, calendar_email, calSummary, start_time, end_time, calTz, calDesc);
+          const calEvent = await createEvent(accessToken, calendar_email, calSummary, start_time, end_time, calTz, headcountDescription(calDesc, booking));
           calEventId = calEvent.id;
           await adminClient.from("bookings").update({ calendar_event_id: calEventId }).eq("id", booking.id);
         } catch (calErr) {
@@ -2271,7 +2320,8 @@ Deno.serve(async (req) => {
         });
       }
 
-      return new Response(JSON.stringify({ booking }), {
+      const headcountWarning = await refreshParentHeadcount(adminClient, accessToken, parent_booking_id);
+      return new Response(JSON.stringify({ booking, calendar_warning: headcountWarning }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -2380,7 +2430,7 @@ Deno.serve(async (req) => {
             calendarEmail,
             booking.calendar_event_id,
             `${bayName} - ${displayName} (Coaching)`,
-            `Coaching session for ${displayName} - Approved`
+            headcountDescription(`Coaching session for ${displayName} - Approved`, booking)
           );
         } catch (e) {
           console.error("Failed to update calendar event:", (e as Error).message);
@@ -2427,7 +2477,8 @@ Deno.serve(async (req) => {
         console.error("Failed to send approval email:", (e as Error).message);
       }
 
-      return new Response(JSON.stringify({ success: true }), {
+      const headcountWarning = await refreshParentHeadcount(adminClient, accessToken, booking.parent_booking_id);
+      return new Response(JSON.stringify({ success: true, calendar_warning: headcountWarning }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -2519,7 +2570,8 @@ Deno.serve(async (req) => {
         console.error("Failed to send rejection email:", (e as Error).message);
       }
 
-      return new Response(JSON.stringify({ success: true }), {
+      const headcountWarning = await refreshParentHeadcount(adminClient, accessToken, booking.parent_booking_id);
+      return new Response(JSON.stringify({ success: true, calendar_warning: headcountWarning }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -2740,7 +2792,8 @@ Deno.serve(async (req) => {
         console.error("Failed to send cancellation email:", (e as Error).message);
       }
 
-      return new Response(JSON.stringify({ success: true, ...paidCancellation, calendar_warning: calendarCancelError }), {
+      const headcountWarning = await refreshParentHeadcount(adminClient, accessToken, booking.parent_booking_id);
+      return new Response(JSON.stringify({ success: true, ...paidCancellation, calendar_warning: calendarCancelError || headcountWarning }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -2935,10 +2988,11 @@ Deno.serve(async (req) => {
         });
       } catch (e) { console.error("Failed to notify admins about admin cancellation:", (e as Error).message); }
 
+      const headcountWarning = await refreshParentHeadcount(adminClient, accessToken, booking.parent_booking_id);
       return new Response(
         JSON.stringify({
           success: true,
-          calendar_warning: calendarCancelError,
+          calendar_warning: calendarCancelError || headcountWarning,
           ...paidCancellation, refund_warning: adminDispositionResult.error || null,
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } },

@@ -657,6 +657,7 @@ export type Database = {
           invoice_id: string | null
           manual_invoice_origin_id: string | null
           note: string | null
+          num_players: number | null
           parent_booking_id: string | null
           session_type: string
           start_time: string
@@ -679,6 +680,7 @@ export type Database = {
           invoice_id?: string | null
           manual_invoice_origin_id?: string | null
           note?: string | null
+          num_players?: number | null
           parent_booking_id?: string | null
           session_type?: string
           start_time: string
@@ -701,6 +703,7 @@ export type Database = {
           invoice_id?: string | null
           manual_invoice_origin_id?: string | null
           note?: string | null
+          num_players?: number | null
           parent_booking_id?: string | null
           session_type?: string
           start_time?: string
@@ -4821,6 +4824,7 @@ export type Database = {
           error_message: string | null
           finalized_at: string | null
           id: string
+          num_players: number | null
           original_amount: number | null
           payment_gateway: string
           razorpay_order_id: string
@@ -4846,6 +4850,7 @@ export type Database = {
           error_message?: string | null
           finalized_at?: string | null
           id?: string
+          num_players?: number | null
           original_amount?: number | null
           payment_gateway?: string
           razorpay_order_id: string
@@ -4871,6 +4876,7 @@ export type Database = {
           error_message?: string | null
           finalized_at?: string | null
           id?: string
+          num_players?: number | null
           original_amount?: number | null
           payment_gateway?: string
           razorpay_order_id?: string
@@ -4901,6 +4907,7 @@ export type Database = {
           guest_name: string
           guest_phone: string | null
           id: string
+          num_players: number | null
           original_amount: number | null
           payment_gateway: string
           razorpay_order_id: string
@@ -4927,6 +4934,7 @@ export type Database = {
           guest_name: string
           guest_phone?: string | null
           id?: string
+          num_players?: number | null
           original_amount?: number | null
           payment_gateway?: string
           razorpay_order_id: string
@@ -4953,6 +4961,7 @@ export type Database = {
           guest_name?: string
           guest_phone?: string | null
           id?: string
+          num_players?: number | null
           original_amount?: number | null
           payment_gateway?: string
           razorpay_order_id?: string
@@ -6941,6 +6950,7 @@ export type Database = {
           guest_name: string
           guest_phone: string | null
           id: string
+          num_players: number | null
           original_amount: number | null
           payment_gateway: string
           razorpay_order_id: string

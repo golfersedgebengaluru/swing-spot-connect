@@ -161,6 +161,7 @@ export default function PublicBooking() {
           bay_id: currentBay.id,
           bay_name: bayLabel,
           session_type: sessionType,
+          num_players: numPlayers,
         });
         setBookingComplete(true);
         toast({ title: "Booking Confirmed!", description: "Hours have been deducted from your balance." });
@@ -184,6 +185,7 @@ export default function PublicBooking() {
             start_time: selectedSlot,
             duration_minutes: duration,
             session_type: sessionType,
+            num_players: numPlayers,
             local_date: selectedDate ? format(selectedDate, "yyyy-MM-dd") : "",
             coupon_code: appliedCoupon?.code || undefined,
             coupon_session_id: user ? undefined : getSessionId(),

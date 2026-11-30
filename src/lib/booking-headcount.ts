@@ -1,0 +1,1 @@
+export { savedHeadcount, bookingHeadcount, bookingPeopleLabel } from "../../supabase/functions/_shared/booking-headcount";

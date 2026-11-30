@@ -17,6 +17,7 @@ import { useBayConfig, useBays } from "@/hooks/useBookings";
 import { useBayHolidays } from "@/hooks/useBayHolidays";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { bookingPeopleLabel } from "@/lib/booking-headcount";
 import {
   SLOT_MINUTES, bayDayWindow, formatTimeInZone, isBlockoutKind, isSlotFree, minutesToInputTime, placeItemsForBay, recurringBlockError,
   weekdayOf, zonedTimeToUtc, type CalendarSlot, type DayBayHours, type ScheduleItem,
@@ -72,7 +73,12 @@ export function BookingsCalendar({ onSlotClick }: Props) {
         p_city: city, p_from: dayStartUtc.toISOString(), p_to: dayEndUtc.toISOString(),
       });
       if (error) throw error;
-      return (data ?? []) as ScheduleItem[];
+      const { data: bookings, error: bookingError } = await supabase.from("bookings")
+        .select("id, parent_booking_id, num_players, session_type, status")
+        .eq("city", city).lt("start_time", dayEndUtc.toISOString()).gt("end_time", dayStartUtc.toISOString());
+      if (bookingError) throw bookingError;
+      const labels = new Map((bookings ?? []).map(b => [b.id, bookingPeopleLabel(b, bookings ?? [])]));
+      return (data ?? []).map(item => ({ ...item, people_label: labels.get(item.id) })) as ScheduleItem[];
     },
   });
 
@@ -329,12 +335,12 @@ export function BookingsCalendar({ onSlotClick }: Props) {
                           isBlockoutKind(item.kind) && "border-destructive/40 bg-destructive/10 text-foreground",
                         )}
                         style={{ top: item.top * PX_PER_MIN, height: Math.max(item.height * PX_PER_MIN - 2, 14) }}
-                        title={`${item.label ?? ""} · ${formatTimeInZone(item.start_time, timezone)} – ${formatTimeInZone(item.end_time, timezone)}`}
+                        title={`${item.label ?? ""} · ${item.people_label ?? ""} · ${formatTimeInZone(item.start_time, timezone)} – ${formatTimeInZone(item.end_time, timezone)}`}
                       >
                         <div className="flex items-start justify-between gap-1">
                           <span className="font-medium truncate">
                             {isBlockoutKind(item.kind) ? (item.label || "Blocked") : item.label}
-                            {item.kind === "booking" && item.session_type === "coaching" ? " · Coaching" : ""}
+                            {item.kind === "booking" ? ` · ${item.people_label ?? "Headcount not recorded"}` : ""}
                           </span>
                           {isBlockoutKind(item.kind) && (
                             <button

@@ -17,6 +17,7 @@ import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { parseDashboardAttention } from "@/lib/dashboard-attention";
+import { bookingPeopleLabel } from "@/lib/booking-headcount";
 
 interface AdminDashboardTabProps {
   onNavigate?: (tab: string) => void;
@@ -70,7 +71,7 @@ function useAdminDashboardStats(cityFilter: string) {
 
       let upcomingQuery = supabase
         .from("bookings")
-        .select("id, status, start_time, end_time, bay_id, user_id, duration_minutes, session_type, city, invoice_id, corporate_invoice_id, corporate_account_id")
+        .select("id, status, start_time, end_time, bay_id, user_id, duration_minutes, session_type, num_players, parent_booking_id, city, invoice_id, corporate_invoice_id, corporate_account_id")
         .eq("status", "confirmed")
         .gte("start_time", now.toISOString())
         .order("start_time", { ascending: true })
@@ -175,6 +176,11 @@ function useAdminDashboardStats(cityFilter: string) {
           )
         : {};
 
+      const bookingIds = (bookingsData ?? []).map(b => b.id);
+      const { data: participants, error: participantError } = bookingIds.length
+        ? await supabase.from("bookings").select("id, parent_booking_id, session_type, num_players, status").in("parent_booking_id", bookingIds)
+        : { data: [], error: null };
+      if (participantError) throw participantError;
       return {
         totalBookings: totalBookings ?? 0,
         memberCount: memberCount ?? 0,
@@ -200,6 +206,7 @@ function useAdminDashboardStats(cityFilter: string) {
             isCorporate,
             usingHours,
             firstVisitHere: attention.first_visits.includes(b.id),
+            peopleLabel: bookingPeopleLabel(b, participants ?? []),
           };
         }),
         attention,
@@ -355,7 +362,7 @@ export function AdminDashboardTab({ onNavigate }: AdminDashboardTabProps = {}) {
                         {b.firstVisitHere && <span className="rounded px-1.5 py-px text-[9px] font-medium leading-tight bg-green-100 text-green-700">First visit here</span>}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {b.bayName} · {timeStr}
+                        {b.bayName} · {timeStr} · {b.peopleLabel}
                       </p>
                     </div>
                     <span className="rounded-full px-2.5 py-0.5 text-xs font-medium bg-primary/10 text-primary">

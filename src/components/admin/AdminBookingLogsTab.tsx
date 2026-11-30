@@ -126,7 +126,8 @@ export function AdminBookingLogsTab() {
     return (scopedBookings ?? []).filter((b: any) => {
       if (effectiveCityFilter !== "all" && effectiveCityFilter && b.city !== effectiveCityFilter) return false;
       if (statusFilter !== "all" && b.status !== statusFilter) return false;
-      if (typeFilter !== "all" && b.session_type !== typeFilter) return false;
+      if (typeFilter === "practice" && !["practice", "individual", "couple", "group"].includes(b.session_type)) return false;
+      if (typeFilter !== "all" && typeFilter !== "practice" && b.session_type !== typeFilter) return false;
       if (dateRange) {
         const bookingDate = new Date(b.start_time);
         if (!isWithinInterval(bookingDate, { start: dateRange.start, end: dateRange.end })) return false;
@@ -199,13 +200,14 @@ export function AdminBookingLogsTab() {
   };
 
   const handleExportCSV = () => {
-    const headers = ["User", "User Type", "City", "Bay", "Session Type", "Date", "Start Time", "End Time", "Duration (hrs)", "Booked On", "Status", "Cancelled/Rejected On", "Note"];
+    const headers = ["User", "User Type", "City", "Bay", "Session Type", "People", "Date", "Start Time", "End Time", "Duration (hrs)", "Booked On", "Status", "Cancelled/Rejected On", "Note"];
     const rows = sorted.map((b: any) => [
       b.display_name ?? "",
       b.user_type ?? "",
       b.city ?? "",
       b.bay_name ?? "",
       b.session_type ?? "",
+      b.people_label ?? "Headcount not recorded",
       format(new Date(b.start_time), "yyyy-MM-dd"),
       format(new Date(b.start_time), "HH:mm"),
       format(new Date(b.end_time), "HH:mm"),
@@ -397,7 +399,7 @@ export function AdminBookingLogsTab() {
                   </TableCell>
                   <TableCell className="py-1.5 px-2">
                     <Badge variant="outline" className={`text-[10px] px-1 py-0 ${b.session_type === "coaching" ? "text-primary" : ""}`}>
-                      {b.session_type === "coaching" ? "🎓 Coaching" : "Practice"}
+                      {b.people_label}
                     </Badge>
                     {b.corporate_name && (
                       <Badge variant="outline" className="text-[9px] px-1 py-0 mt-0.5 block w-fit text-indigo-600 border-indigo-300">

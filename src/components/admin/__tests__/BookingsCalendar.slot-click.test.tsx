@@ -15,7 +15,16 @@ const bay = (id: string, name: string, sort: number) => ({
 
 const invoke = vi.hoisted(() => vi.fn(() => Promise.resolve({ data: { status: "synced" }, error: null })));
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { rpc: () => Promise.resolve({ data: items, error: null }), functions: { invoke } },
+  supabase: {
+    rpc: () => Promise.resolve({ data: items, error: null }), functions: { invoke },
+    from: () => {
+      const query = {
+        select: () => query, eq: () => query, lt: () => query,
+        gt: async () => ({ data: [{ id: "b1", session_type: "practice", num_players: 2, parent_booking_id: null, status: "confirmed" }], error: null }),
+      };
+      return query;
+    },
+  },
 }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "staff-1" } }) }));
 vi.mock("@/contexts/AdminCityContext", () => ({ useAdminCity: () => ({ selectedCity: "Gurugram", availableCities: ["Gurugram"] }) }));

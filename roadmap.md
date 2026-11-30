@@ -291,6 +291,14 @@
 - [x] Run focused and full regressions, then exercise adult and parent-approval flows; 136 app files / 1,202 tests and 36 server tests passed
 - [ ] Real parent-inbox delivery remains unverified; the provider correctly rejected the temporary example.com address and the UI reported the failure honestly
 
+## Booking headcounts (approved 30 November)
+- [x] Persist headcounts through customer/staff bookings and all payment recovery paths; preserve backward-compatible missing values
+- [x] Align Google descriptions, participant add-ons, dashboard and staff views without guessing legacy group sizes
+- [x] Full regressions: 139 files / 1,225 tests passed; real four-person test booking reads back through staff UI and Google, add-on makes five then cancellation restores four; dashboard and mobile checked; test calendar entries removed
+- [x] Deploy six affected functions; correct 92 historical Couple/Group Google entries, including Anita and Toshinori; preserve contacts, amounts and event times
+- [ ] Historical booking 486a801f-1253-4a44-85fa-92c800482baf has a missing Google event (404); left untouched rather than recreating a past booking
+- [ ] Publish updated staff/member screens when owner requests publishing; existing live requests remain compatible
+
 ## Consistent GST reporting (approved 29 November)
 - [x] Shared read-only recorded-tax projection for admin revenue, breakdowns and customer spend; disclose missing tax evidence and exclude non-money hours usage from exceptions
 - [x] Align dashboard, Revenue, P&L, customer summaries/sorting/exports, booking revenue and catalogue selling values; retain gross member payments/documents/balances

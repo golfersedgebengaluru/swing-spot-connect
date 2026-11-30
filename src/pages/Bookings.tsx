@@ -37,6 +37,7 @@ export default function Bookings() {
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [duration, setDuration] = useState<number>(60);
   const [sessionType, setSessionType] = useState<"practice" | "coaching">("practice");
+  const [numPlayers, setNumPlayers] = useState(1);
 
   // Cities from unified hook
   const { data: cities = [] } = useCities();
@@ -126,6 +127,7 @@ export default function Bookings() {
         bay_id: currentBay.id,
         bay_name: bayLabel,
         session_type: sessionType,
+        num_players: numPlayers,
       });
       if (needsApproval) {
         toast({ title: "Coaching Request Submitted!", description: `Your coaching session is pending admin approval. You'll be notified once it's confirmed.` });
@@ -290,6 +292,13 @@ export default function Bookings() {
                         ⚠ Coaching sessions require admin approval
                       </p>
                     )}
+                    <div className="mt-3 space-y-1.5">
+                      <p className="text-sm font-medium">Number of people</p>
+                      <Select value={String(numPlayers)} onValueChange={value => setNumPlayers(Number(value))}>
+                        <SelectTrigger aria-label="Number of people"><SelectValue /></SelectTrigger>
+                        <SelectContent>{[1, 2, 3, 4, 5, 6].map(count => <SelectItem key={count} value={String(count)}>{count} {count === 1 ? "person" : "people"}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
                     {sessionType === "coaching" && (
                       <div className="mt-2 space-y-1 text-xs text-muted-foreground">
                         <p>Coaching deducts <span className="font-medium text-foreground">{currentBay.coaching_hours ?? 1}h</span> per session.</p>

@@ -162,6 +162,23 @@ const guestPending = (status = "pending"): PendingCheckout => ({
 });
 
 describe("finishing a paid Cashfree checkout", () => {
+  it("preserves four people when a delayed guest payment is recovered and replayed", async () => {
+    const pending = guestPending("webhook_error");
+    pending.row.session_type = "group";
+    pending.row.num_players = 4;
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return jsonResponse({ booking: { id: "bk", num_players: 4 } });
+    };
+    const context = { admin: fakeAdmin(), supabaseUrl: "https://example.test", serviceKey: "test-service", fetchImpl };
+    expect(await finalizePaidCheckout(context, pending, "987")).toEqual({ status: "finalized" });
+    expect(bodies[0]).toMatchObject({ num_players: 4, session_type: "group" });
+    pending.row.status = "completed";
+    expect(await finalizePaidCheckout(context, pending, "987")).toEqual({ status: "already_done" });
+    expect(bodies).toHaveLength(1);
+  });
+
   it("creates the guest booking recorded as a Cashfree payment", async () => {
     const admin = fakeAdmin();
     const fetchImpl = vi.fn(async () => jsonResponse({ booking: { id: "bk" } }));

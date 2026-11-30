@@ -14,6 +14,7 @@ import { cashfreeCustomerId, cashfreeCustomerPhone, createCashfreeOrder, newCash
 import { cashfreeCreds, type CheckoutGatewayName, loadCheckoutGateway } from "../_shared/gateway-credentials.ts";
 import { safeAppRedirect } from "../_shared/app-origins.ts";
 import { memberAgeConsentAllowed } from "../_shared/age-consent.ts";
+import { validateHeadcount } from "../_shared/booking-headcount.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") || "*",
@@ -39,6 +40,7 @@ const BookingOrder = Coupon.extend({
   start_time: z.string().datetime({ offset: true }),
   duration_minutes: z.number().int().positive().max(24 * 60),
   session_type: z.string().min(1).max(50),
+  num_players: z.number().int().min(1).max(6).optional(),
   local_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   guest: z.object({
     name: z.string().trim().min(1).max(120),
@@ -133,6 +135,7 @@ serve(async (req) => {
     };
 
     if (order.purpose === "booking") {
+      const numPlayers = validateHeadcount(order.num_players, order.session_type);
       if (!user && !order.guest) return json({ error: "Guest contact details are required" }, 400);
       let bay = await loadBay(admin, order.bay_id);
       if (!bay || !bay.is_active) return json({ error: "This bay is not available" }, 400);
@@ -180,6 +183,7 @@ serve(async (req) => {
       const common = {
         city, bay_id: heldBay.id, bay_name: heldBay.name, start_time: startTime, end_time: endTime,
         duration_minutes: order.duration_minutes, session_type: order.session_type,
+        num_players: numPlayers,
         amount: charge.amount, currency, coupon_code: order.coupon_code ?? null,
         discount_amount: charge.discount, original_amount: charge.total,
       };

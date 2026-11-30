@@ -354,7 +354,8 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
             city: selectedCity,
             bay_id: currentBay.id,
             bay_name: currentBay.name,
-            session_type: sessionType,
+            session_type: sessionType === "coaching" ? "coaching" : playerSessionType,
+            num_players: numPlayers,
             display_name: customerName,
             user_id_override: targetUserId,
             payment_method: "hours",
@@ -380,7 +381,8 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
             city: selectedCity,
             bay_id: currentBay.id,
             bay_name: currentBay.name,
-            session_type: sessionType,
+            session_type: sessionType === "coaching" ? "coaching" : playerSessionType,
+            num_players: numPlayers,
             guest_name: customerName,
             guest_email: customerEmail || null,
             guest_phone: customerPhone || null,
@@ -863,7 +865,7 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
             {/* Players & Session Type */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="flex items-center gap-1.5 mb-1.5"><Users className="h-3.5 w-3.5" /> Players</Label>
+                <Label className="flex items-center gap-1.5 mb-1.5"><Users className="h-3.5 w-3.5" /> {isParticipantMode ? "Additional people" : "Players"}</Label>
                 <div className="flex items-center gap-2">
                   <Button variant="outline" size="icon" className="h-8 w-8" disabled={numPlayers <= 1} onClick={() => setNumPlayers((p) => Math.max(1, p - 1))}>−</Button>
                   <span className="w-8 text-center font-medium">{numPlayers}</span>
