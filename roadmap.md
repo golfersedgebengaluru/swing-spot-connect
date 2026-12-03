@@ -1,5 +1,12 @@
 # Roadmap
 
+## Training booking links on first opening (approved 3 December)
+- [x] Remove sign-in-account gates from same-day suggestions and manual booking selection in the shared coach/admin session editor
+- [x] Rule: coaches and admins can link notes before the first save whether or not the student has a sign-in account; choosing a link remains optional
+- [x] 24 focused tests passed, including profile-only/registered first saves, same-day suggestions, admin search, direct student opening and optional unlinked notes; preview build OK
+- [x] Read coach workspace, admin Training tab, shared create/edit editor, student search/roster/booking reads, session save/read hooks, member detail view, cancellation function and database session permissions/FK: only the shared editor's two registration gates broke this rule; no history, billing or permissions changed
+- [ ] Live coach/admin save verification blocked: available account has no staff access and shows an account-check prompt; no declarations or permissions changed
+
 ## Member reusable credit (approved 3 December)
 - [ ] Show available customer credit and history in My Bookings
 - [ ] Reuse advance ledger for full-credit and split credit/gateway bay bookings, with atomic spending, replay protection and hold release

@@ -345,7 +345,7 @@ export function SessionFormDialog({
           </div>
 
           {/* Proactive same-day booking match */}
-          {studentId && studentRegistered && sameDayBookings.length > 0 && !bookingId && (
+          {studentId && sameDayBookings.length > 0 && !bookingId && (
             <div className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2">
               <div className="text-sm font-medium flex items-center gap-2">
                 <Link2 className="h-4 w-4 text-primary" />
@@ -376,7 +376,7 @@ export function SessionFormDialog({
           )}
 
           {/* Link to booking (manual) */}
-          {studentId && studentRegistered && (
+          {studentId && (
             <div className="rounded-md border p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <Label className="flex items-center gap-2 cursor-pointer">
