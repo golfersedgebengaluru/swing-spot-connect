@@ -3,13 +3,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { CustomerPreset, CustomerReport } from "@/lib/customer-report";
+import type { CustomerPreset, CustomerReport, CustomerReviewMode } from "@/lib/customer-report";
 
 export type CustomerFilters = { from: string; to: string; preset: CustomerPreset };
 export const initialCustomerFilters: CustomerFilters = { from: "", to: "", preset: "all" };
-export function CustomerReportControls({ filters, onChange, report, exporting, onExport }: {
+export function CustomerReportControls({ filters, onChange, report, exporting, onExport, onReview }: {
   filters: CustomerFilters; onChange: (value: CustomerFilters) => void;
   report?: CustomerReport; exporting: boolean; onExport: () => void;
+  onReview?: (mode: CustomerReviewMode) => void;
 }) {
   const change = (key: keyof CustomerFilters, value: string) => onChange({ ...filters, [key]: value });
   return <section className="space-y-3 border-y border-border py-4">
@@ -20,7 +21,7 @@ export function CustomerReportControls({ filters, onChange, report, exporting, o
       <Button variant="ghost" size="icon" aria-label="Clear dates" title="Clear dates" disabled={!filters.from && !filters.to} onClick={() => onChange({ ...filters, from: "", to: "" })}><X className="h-4 w-4" /></Button>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      {report && <div className="text-xs text-muted-foreground"><span>{report.total} customers · {report.cities.join(", ")} · {filters.from || filters.to ? `${filters.from || "Beginning"} – ${filters.to || "Today"}` : "All dates"}</span><span className="ml-3">Online bookings linked: {report.reconciliation.linked}/{report.reconciliation.completed_online}</span>{(report.reconciliation.needs_review + report.reconciliation.ambiguous + report.reconciliation.missing_contact > 0) && <span className="ml-3 text-destructive">Customer links requiring review: {report.reconciliation.needs_review + report.reconciliation.ambiguous + report.reconciliation.missing_contact}</span>}{(report.unlinked_revenue + report.missing_revenue_date > 0) && <span className="ml-3 text-destructive">Revenue exceptions: {report.unlinked_revenue + report.missing_revenue_date}</span>}</div>}
+      {report && <div className="text-xs text-muted-foreground"><span>{report.total} customers · {report.cities.join(", ")} · {filters.from || filters.to ? `${filters.from || "Beginning"} – ${filters.to || "Today"}` : "All dates"}</span><span className="ml-3">Online bookings linked: {report.reconciliation.linked}/{report.reconciliation.completed_online}</span>{(report.reconciliation.needs_review + report.reconciliation.ambiguous + report.reconciliation.missing_contact > 0) && <span className="ml-3 text-destructive">Customer links requiring review: {report.reconciliation.needs_review + report.reconciliation.ambiguous + report.reconciliation.missing_contact}</span>}{(report.unlinked_revenue + report.missing_revenue_date > 0) && <Button variant="link" className="ml-3 h-auto p-0 text-xs text-destructive" onClick={() => onReview?.("revenue")}>Revenue exceptions: {report.unlinked_revenue + report.missing_revenue_date}</Button>}{(report.gst_document_review_count ?? 0) > 0 && <Button variant="link" className="ml-3 h-auto p-0 text-xs text-destructive" onClick={() => onReview?.("documents")}>GST documents requiring review: {report.gst_document_review_count}</Button>}</div>}
       <Button variant="outline" size="sm" onClick={onExport} disabled={exporting || !report || report.total === 0}>{exporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}Export customers</Button>
     </div>
   </section>;

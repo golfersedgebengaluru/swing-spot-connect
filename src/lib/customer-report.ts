@@ -16,7 +16,24 @@ export type CustomerReport = {
   reconciliation: { completed_online: number; linked: number; ambiguous: number; missing_contact: number; needs_review: number };
   unlinked_revenue: number; missing_revenue_date: number;
   missing_tax_data?: number; spend_tax_basis?: "exclusive";
+  exception_details?: CustomerReportException[]; exception_detail_total?: number;
+  gst_document_reviews?: GstDocumentReview[]; gst_document_review_count?: number;
 };
+export type CustomerReportException = {
+  id: string; profile_id: string | null; customer: string | null; city: string;
+  date: string | null; amount: number; currency: string | null; description: string | null;
+  reasons: string[]; documents: { id: string; number: string; status: string; type: string }[];
+};
+export type GstDocumentReview = {
+  id: string; number: string; type: string; city: string; date: string;
+  customer: string | null; total: number; recorded_gst: number;
+};
+export type CustomerReviewMode = "revenue" | "tax" | "documents";
+export function customerExceptionsFor(report: CustomerReport, mode: Exclude<CustomerReviewMode, "documents">) {
+  return (report.exception_details ?? []).filter(row => row.reasons.some(reason => mode === "tax"
+    ? reason === "Tax document missing or ambiguous"
+    : reason === "Customer link unresolved" || reason === "Business revenue date missing"));
+}
 export function parseCustomerReport(value: Json): CustomerReport {
   if (!value || typeof value !== "object" || Array.isArray(value) || !Array.isArray(value.rows) || typeof value.total !== "number") throw new Error("Invalid customer report response");
   for (const row of value.rows) {

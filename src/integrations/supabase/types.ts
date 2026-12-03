@@ -2258,6 +2258,7 @@ export type Database = {
           invoice_start_number: number
           is_gst_registered: boolean
           legal_name: string
+          non_gst_from: string | null
           state: string
           state_code: string
           updated_at: string
@@ -2275,6 +2276,7 @@ export type Database = {
           invoice_start_number?: number
           is_gst_registered?: boolean
           legal_name?: string
+          non_gst_from?: string | null
           state?: string
           state_code?: string
           updated_at?: string
@@ -2291,6 +2293,7 @@ export type Database = {
           invoice_start_number?: number
           is_gst_registered?: boolean
           legal_name?: string
+          non_gst_from?: string | null
           state?: string
           state_code?: string
           updated_at?: string
@@ -6611,6 +6614,110 @@ export type Database = {
       }
     }
     Views: {
+      admin_membership_tax_terms: {
+        Row: {
+          amount: number | null
+          cancelled_on: string | null
+          city: string | null
+          ends_on: string | null
+          gst_amount: number | null
+          id: string | null
+          invoice_line_item_id: string | null
+          label: string | null
+          product_id: string | null
+          refund_amount: number | null
+          refund_transaction_id: string | null
+          revenue_transaction_id: string | null
+          sold_on: string | null
+          starts_on: string | null
+          status: string | null
+          taxable_amount: number | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          cancelled_on?: string | null
+          city?: string | null
+          ends_on?: string | null
+          gst_amount?: never
+          id?: string | null
+          invoice_line_item_id?: string | null
+          label?: string | null
+          product_id?: string | null
+          refund_amount?: number | null
+          refund_transaction_id?: string | null
+          revenue_transaction_id?: string | null
+          sold_on?: string | null
+          starts_on?: string | null
+          status?: string | null
+          taxable_amount?: never
+          user_id?: string | null
+        }
+        Update: {
+          amount?: number | null
+          cancelled_on?: string | null
+          city?: string | null
+          ends_on?: string | null
+          gst_amount?: never
+          id?: string | null
+          invoice_line_item_id?: string | null
+          label?: string | null
+          product_id?: string | null
+          refund_amount?: number | null
+          refund_transaction_id?: string | null
+          revenue_transaction_id?: string | null
+          sold_on?: string | null
+          starts_on?: string | null
+          status?: string | null
+          taxable_amount?: never
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memberships_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_refund_transaction_id_fkey"
+            columns: ["refund_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "admin_revenue_tax_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_refund_transaction_id_fkey"
+            columns: ["refund_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "revenue_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_revenue_transaction_id_fkey"
+            columns: ["revenue_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "admin_revenue_tax_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_revenue_transaction_id_fkey"
+            columns: ["revenue_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "revenue_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       admin_revenue_tax_rows: {
         Row: {
           amount: number | null
@@ -7178,6 +7285,10 @@ export type Database = {
       }
       check_email_rate_limit: {
         Args: { p_max_per_hour?: number; p_user_id: string }
+        Returns: boolean
+      }
+      city_has_no_gst: {
+        Args: { p_city: string; p_day: string }
         Returns: boolean
       }
       claim_legacy_league_invite_by_token: {

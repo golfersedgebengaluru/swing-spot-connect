@@ -1,5 +1,14 @@
 # Roadmap
 
+## Chennai zero-GST reporting and exception review (approved 3 December)
+- [x] Apply historical location-based non-GST reporting and prevent GST on new Chennai documents without rewriting issued documents; migrations 0048–0050 applied
+- [x] Add read-only, exportable transaction details to customer revenue and tax warnings with authorized location scope; separate issued GST-document review
+- [x] Audit excluded sales, refunds, reversals and explicit payer links; repaired four proven credit-note receipt links only, kept signed reversals and uncertain attribution unchanged
+- [x] 1,293 tests passed; staff browser verified all three review windows, detail CSV download and Chennai zero missing-tax exclusions; build OK
+- [ ] 42 Chennai revenue entries need reliable payer evidence before customer assignment (includes historical test and corporate-looking records); no name/contact guessing
+- [ ] Historical issued-document corrections await accountant guidance and owner approval
+- [ ] Publish updated warning buttons when owner requests; shared reporting rule is already active
+
 ## Training booking links on first opening (approved 3 December)
 - [x] Remove sign-in-account gates from same-day suggestions and manual booking selection in the shared coach/admin session editor
 - [x] Rule: coaches and admins can link notes before the first save whether or not the student has a sign-in account; choosing a link remains optional

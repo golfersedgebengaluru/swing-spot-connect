@@ -337,6 +337,27 @@
       "when": 1796265273425,
       "tag": "0047_credit_payment_methods",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796303641132,
+      "tag": "0048_location_non_gst_reporting",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796303677806,
+      "tag": "0049_customer_report_exception_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796304037390,
+      "tag": "0050_customer_exception_date_scope",
+      "breakpoints": true
     }
   ]
 }

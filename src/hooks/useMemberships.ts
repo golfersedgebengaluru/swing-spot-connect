@@ -16,7 +16,7 @@ const TERM_COLUMNS =
 export async function fetchMembershipTerms(toDay: string, city?: string): Promise<MembershipTerm[]> {
   return fetchAllPaged<MembershipTerm>((from, to) => {
     let q = supabase
-      .from("memberships")
+      .from("admin_membership_tax_terms")
       .select(TERM_COLUMNS)
       .neq("status", "void")
       .lte("sold_on", toDay)

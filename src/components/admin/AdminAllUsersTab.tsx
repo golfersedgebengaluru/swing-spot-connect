@@ -28,8 +28,9 @@ import { HoursActionLabel, MemberHoursManager } from "@/components/admin/MemberH
 import { type MemberFilter } from "@/lib/member-utils";
 import { useCustomerReport, fetchCustomerReport } from "@/hooks/useCustomerReport";
 import { bookingRevenueTotals } from "@/lib/booking-history-revenue";
-import { customerReportCsv, formatCustomerSpend } from "@/lib/customer-report";
+import { customerReportCsv, formatCustomerSpend, type CustomerReviewMode } from "@/lib/customer-report";
 import { CustomerReportControls, initialCustomerFilters } from "./CustomerReportControls";
+import { CustomerReportReview } from "./CustomerReportReview";
 
 import { Switch } from "@/components/ui/switch";
 import { CorporateAccountPicker } from "./CorporateAccountPicker";
@@ -357,6 +358,7 @@ export function AdminAllUsersTab() {
 
   const [reportFilters, setReportFilters] = useState(initialCustomerFilters);
   const [exporting, setExporting] = useState(false);
+  const [reviewMode, setReviewMode] = useState<CustomerReviewMode | null>(null);
   useEffect(() => { setPage(0); }, [selectedCity]);
   const dashboardPreset = searchParams.get("preset");
   useEffect(() => {
@@ -649,9 +651,10 @@ export function AdminAllUsersTab() {
         </Select>
       </div>
 
-      <CustomerReportControls filters={reportFilters} onChange={value => { setReportFilters(value); setPage(0); }} report={report} exporting={exporting} onExport={exportCustomers} />
+      <CustomerReportControls filters={reportFilters} onChange={value => { setReportFilters(value); setPage(0); }} report={report} exporting={exporting} onExport={exportCustomers} onReview={setReviewMode} />
+      <CustomerReportReview report={report} mode={reviewMode} onClose={() => setReviewMode(null)} />
       {reportError && <p role="alert" className="text-sm text-destructive">Customer report unavailable: {reportError.message}</p>}
-      {(report?.missing_tax_data ?? 0) > 0 && <p role="status" className="text-sm text-destructive">{report?.missing_tax_data} spend entries excluded: tax records missing or ambiguous.</p>}
+      {(report?.missing_tax_data ?? 0) > 0 && <Button variant="link" className="h-auto p-0 text-sm text-destructive" onClick={() => setReviewMode("tax")}>{report?.missing_tax_data} spend entries excluded: tax records missing or ambiguous.</Button>}
       {/* Main table */}
       {isLoading ? <Loader2 className="mx-auto h-8 w-8 animate-spin" /> : (
         <>
