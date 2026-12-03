@@ -207,7 +207,7 @@ Deno.serve(async (req) => {
   // ── 1b. Signed-in member bookings ──────────────────────────────
   const { data: memberRows } = await admin
     .from("pending_bookings")
-    .select("id, razorpay_order_id, city, created_at, payment_gateway")
+    .select("id, razorpay_order_id, city, created_at, payment_gateway, status")
     .in("status", RECOVERABLE_STATUSES)
     .lt("created_at", sinceIso)
     .gt("created_at", cutoffIso)
@@ -216,6 +216,14 @@ Deno.serve(async (req) => {
   for (const row of memberRows ?? []) {
     summary.member_bookings.checked++;
     try {
+      if (row.payment_gateway === "customer_credit") {
+        if (row.status !== "pending") continue;
+        const response = await fetch(`${supabaseUrl}/functions/v1/calendar-sync`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${serviceKey}` }, body: JSON.stringify({ action: "finalize_pending_member_booking", razorpay_order_id: row.razorpay_order_id }) });
+        const body = await response.json();
+        if (response.ok && body.booking?.id) summary.member_bookings.finalized++;
+        else summary.member_bookings.errors.push(`${row.razorpay_order_id}: credit booking not confirmed`);
+        continue;
+      }
       const { order, payment, error } = await lookupOrder(row.city, row.payment_gateway, row.razorpay_order_id);
 
       // Trust payment_events as a signed, verified fallback when the live
@@ -275,6 +283,7 @@ Deno.serve(async (req) => {
     .gt("created_at", cutoffIso)
     .limit(50);
   for (const row of memberMaybeFailed ?? []) {
+    if (row.payment_gateway === "customer_credit") continue;
     const { order } = await lookupOrder(row.city, row.payment_gateway, row.razorpay_order_id);
     if (order && order.status !== "paid") {
       await admin.from("pending_bookings").update({

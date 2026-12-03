@@ -17,7 +17,7 @@ import { useBayHolidays } from "@/hooks/useBayHolidays";
 import { isDateBlocked, getBlockedReason } from "@/lib/bay-schedule-utils";
 import { getBookableWindow } from "@/lib/extended-hours";
 import { useToast } from "@/hooks/use-toast";
-import { Navigate } from "react-router-dom";
+import { Navigate, Link } from "react-router-dom";
 
 import { useProfileBillingInfo } from "@/hooks/useCorporateAccounts";
 
@@ -457,6 +457,7 @@ export default function Bookings() {
                               "Confirm Booking"
                             )}
                           </Button>
+                          {sessionType !== "coaching" && <Button variant="outline" className="mt-2 w-full" asChild><Link to={`/book?${new URLSearchParams({ city: effectiveCity, bay: currentBay?.id || "", date: dateStr || "", start: selectedSlot, duration: String(duration), players: String(numPlayers) })}`}>Pay with credit or online</Link></Button>}
                         </div>
                       )}
                     </>

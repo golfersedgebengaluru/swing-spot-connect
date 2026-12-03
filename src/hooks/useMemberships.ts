@@ -68,7 +68,7 @@ export function useCancelMembership() {
       return data as { success: boolean; already_cancelled: boolean; refund_amount: number; credit_note_number?: string | null; hours_removed?: number };
     },
     onSuccess: () => {
-      for (const key of ["memberships", "invoices", "revenue_transactions", "revenue_summary", "member_hours", "hours_transactions", "admin-dashboard-stats", "revenue_for_pl", "admin_all_users"]) {
+      for (const key of ["member_credit", "customer_refunds", "advance_balance", "advance_transactions", "advance_balances_all", "memberships", "invoices", "revenue_transactions", "revenue_summary", "member_hours", "hours_transactions", "admin-dashboard-stats", "revenue_for_pl", "admin_all_users"]) {
         qc.invalidateQueries({ queryKey: [key] });
       }
     },

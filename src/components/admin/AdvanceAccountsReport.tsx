@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import { CustomerFinanceDialog } from "./CustomerFinanceDialog";
 import { safeCsv } from "@/lib/spreadsheet-safe";
+import { CustomerRefunds } from "@/components/CustomerRefunds";
 
 interface Props {
   city?: string;
@@ -81,6 +82,7 @@ export function AdvanceAccountsReport({ city }: Props) {
 
   return (
     <div className="space-y-4">
+      <CustomerRefunds city={city} staff />
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <CardTitle className="text-base flex items-center gap-2">

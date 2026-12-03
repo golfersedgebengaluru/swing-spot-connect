@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback } from "react";
 import { CancellationDispositionDialog } from "@/components/CancellationDispositionDialog";
+import { MemberCredit } from "@/components/MemberCredit";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
@@ -139,12 +140,9 @@ export default function MyBookings() {
   };
 
   const handleCancelClick = (booking: any) => {
-    const info = getCancelInfo(booking);
-    if (info.isCoaching && info.penalty > 0) {
-      setConfirmingCancelId(booking.id);
-    } else {
-      setCancelDialogBooking(booking);
-    }
+    // The shared dialog checks payment first, so paid coaching cannot fall
+    // through to an hours-only cancellation.
+    setCancelDialogBooking(booking);
   };
 
   const performCancel = async (booking: any, disposition: "advance_credit" | "external_refund" | "hours" = "hours") => {
@@ -153,9 +151,9 @@ export default function MyBookings() {
     try {
       const result = await cancelBooking.mutateAsync({ bookingId: booking.id, disposition });
       const msg = result?.disposition === "advance_credit" && Number(result.credit_amount) > 0
-        ? "Cancelled. Amount credited to your customer advance."
+        ? "Cancelled. Amount added to your available credit."
         : result?.disposition === "external_refund"
-          ? "Cancelled. Refund will be processed to your original payment method."
+          ? "Cancelled. Any credit-funded portion has been restored after the cancellation charge; staff will process the remaining refund."
           : disposition === "hours" ? "Your hours have been refunded." : "Booking cancelled.";
       toast({ title: "Booking Cancelled", description: msg });
     } catch (err: any) {
@@ -343,10 +341,12 @@ export default function MyBookings() {
                 Next session? Use your <span className="font-semibold text-primary">{balance?.remaining ?? 0}h</span> balance or book now! 🏌️
               </p>
             </div>
-            <Button size="lg" onClick={() => navigate("/bookings")} className="shrink-0">
+            <Button size="lg" onClick={() => navigate("/book")} className="shrink-0">
               <CalendarPlus className="mr-2 h-5 w-5" /> Book a Bay
             </Button>
           </div>
+
+          <MemberCredit />
 
           {/* Hours Balance Summary */}
           <div className="grid grid-cols-3 gap-3 mb-6">

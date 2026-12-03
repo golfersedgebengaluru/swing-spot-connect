@@ -14,6 +14,9 @@ import {
 import { recordRefund } from "../_shared/revenue-ledger.ts";
 import { enrichBookingTimezones } from "./booking-timezones.ts";
 import { cancelPaidBooking } from "./atomic-cancellation.ts";
+import { settleCreditCheckout } from "./credit-checkout.ts";
+import { linkedCancellationResult } from "./cancel-linked-booking.ts";
+import { createStaffCreditBooking } from "./staff-credit.ts";
 import {
   applyBlockoutMirrorPlan,
   blockoutMirrorStore,
@@ -1030,6 +1033,7 @@ Deno.serve(async (req) => {
 
     // Guest booking does not require authentication
     if (action === "guest_booking") {
+      let authenticatedStaffId: string | null = null;
       // Only the payment webhook/reconciler (service credential) or signed-in
       // staff recording walk-ins may create these bookings and revenue rows.
       if (!isServiceRoleToken(req.headers.get("Authorization"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"))) {
@@ -1041,6 +1045,34 @@ Deno.serve(async (req) => {
         if (!isStaff) {
           return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
+        authenticatedStaffId = staffUser?.id ?? null;
+      }
+      if (params.credit_amount != null && Number(params.credit_amount) > 0) {
+        try {
+          const admin = createAdminClient();
+          const result = await createStaffCreditBooking(admin, authenticatedStaffId, params);
+          const booking = result.booking;
+          if (!result.already_finalized && booking.status !== "completed") {
+            try {
+              const mode = await cityBookingMode(admin, booking.city);
+              let timeZone = mode.timezone;
+              const calendar = await resolveCalendarEmail(admin, { bay_id: booking.bay_id, city: booking.city });
+              const sak = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_KEY");
+              if (calendar && sak && !booking.parent_booking_id) {
+                const token = await getAccessToken(JSON.parse(sak));
+                timeZone = await getCalendarTimezone(token, calendar);
+                const event = await createEvent(token, calendar, `${params.bay_name || booking.city} - ${params.guest_name || "Member"}`, booking.start_time, booking.end_time, timeZone, headcountDescription(`Guest booking by ${params.guest_name || "Member"}\nEmail: ${params.guest_email || ""}\nPhone: ${params.guest_phone || ""}\nAmount paid: ${params.currency} ${Number(params.amount).toFixed(2)}`, booking));
+                await admin.from("bookings").update({ calendar_event_id: event.id }).eq("id", booking.id);
+              }
+              if (booking.parent_booking_id) {
+                const token = sak ? await getAccessToken(JSON.parse(sak)) : null;
+                if (token) await refreshBookingHeadcount(admin, token, booking.parent_booking_id);
+              }
+              await sendBookingConfirmedNotifications(admin, { userId: booking.user_id, city: booking.city, bayLabel: params.bay_name || booking.city, isCoaching: booking.session_type === "coaching", dateLabel: formatDate(booking.start_time, timeZone), timeLabel: formatTimeRange(booking.start_time, booking.end_time, timeZone), dateTimeLabel: formatDateTime(booking.start_time, timeZone), duration: `${booking.duration_minutes / 60}h`, hoursRemaining: "N/A (paid using credit)", memberNameFallback: params.guest_name || "A member", paymentMethod: params.gateway_name }, bookingNotifyHelpers);
+            } catch (error) { console.error("Staff credit booking confirmed; calendar/notification follow-up failed:", (error as Error).message); }
+          }
+          return new Response(JSON.stringify(result), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        } catch (error) { return new Response(JSON.stringify({ error: (error as Error).message }), { headers: { ...corsHeaders, "Content-Type": "application/json" } }); }
       }
       // bay_id / bay_name may be reassigned when an app-calendar city moves a paid
       // booking to another free bay of the same type.
@@ -1507,6 +1539,9 @@ Deno.serve(async (req) => {
       const adminClient = createAdminClient();
 
       // Atomic claim: only rows currently 'pending' or webhook_error/failed can be picked up.
+      const creditSettlement = await settleCreditCheckout(adminClient, razorpay_order_id, payment_id ?? null);
+      if (creditSettlement?.unavailable) return new Response(JSON.stringify({ error: "This booking could not be confirmed. Your unused credit is available again; check refund requests for any online payment.", refunded: creditSettlement.refunded }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      if (creditSettlement?.alreadyFinalized) return new Response(JSON.stringify({ booking: creditSettlement.booking, already_finalized: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
       const { data: claimed, error: claimErr } = await adminClient
         .from("pending_bookings")
         .update({ status: "processing" })
@@ -1522,7 +1557,7 @@ Deno.serve(async (req) => {
           { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
-      if (!claimed) {
+      if (!claimed && !creditSettlement) {
         // Already completed / processing by another caller. Return existing booking id if any.
         const { data: existing } = await adminClient
           .from("pending_bookings")
@@ -1535,9 +1570,11 @@ Deno.serve(async (req) => {
         );
       }
 
-      const row = claimed;
+      const row = creditSettlement?.row ?? claimed;
+      if (!row) throw new Error("Pending booking not found");
 
       const release = async (errMsg: string, finalStatus = "webhook_error") => {
+        if (creditSettlement) return; // Credit booking and invoice already committed together.
         await adminClient
           .from("pending_bookings")
           .update({ status: finalStatus, error_message: errMsg })
@@ -1546,8 +1583,9 @@ Deno.serve(async (req) => {
 
       try {
         const memberMode = await cityBookingMode(adminClient, row.city);
+        let booking = creditSettlement?.booking;
         let memberInsertHoldId: string | null = null;
-        if (memberMode.source === "app") {
+        if (!creditSettlement && memberMode.source === "app") {
           // Turn the payment hold into a booking; if the hold ran out and the bay was
           // taken, use another free bay of the same type, otherwise refund.
           const requested = await loadBay(adminClient, row.bay_id);
@@ -1573,7 +1611,7 @@ Deno.serve(async (req) => {
             row.bay_id = reservation.bay_id;
             row.bay_name = (await loadBay(adminClient, reservation.bay_id))?.name ?? row.bay_name;
           }
-        } else {
+        } else if (!creditSettlement) {
           // Overlap check
           const overlapQuery = adminClient
             .from("bookings")
@@ -1596,7 +1634,8 @@ Deno.serve(async (req) => {
         const bayLabel = row.bay_name || row.city;
         const isCoaching = row.session_type === "coaching";
 
-        const { data: booking, error: bookingError } = await adminClient
+        if (!creditSettlement) {
+        const { data: insertedBooking, error: bookingError } = await adminClient
           .from("bookings")
           .insert({
             user_id: row.user_id,
@@ -1613,6 +1652,7 @@ Deno.serve(async (req) => {
           })
           .select()
           .single();
+        booking = insertedBooking;
         await releaseHold(adminClient, memberInsertHoldId);
 
         if (bookingError) {
@@ -1645,6 +1685,8 @@ Deno.serve(async (req) => {
         } catch (e) {
           console.error("[calendar-sync] finalize_pending_member_booking revenue insert failed:", (e as Error).message);
         }
+        }
+        if (!booking) throw new Error("Booking commit did not return a booking");
 
         // Google Calendar event (best-effort)
         let notifyTz = "Asia/Kolkata";
@@ -1695,7 +1737,7 @@ Deno.serve(async (req) => {
             timeLabel: formatTimeRange(row.start_time, row.end_time, notifyTz),
             dateTimeLabel: formatDateTime(row.start_time, notifyTz),
             duration: `${((row.duration_minutes ?? 60) / 60).toFixed(1).replace(/\.0$/, "")}h`,
-            hoursRemaining: "N/A (paid via gateway)",
+            hoursRemaining: creditSettlement ? "N/A (paid using credit)" : "N/A (paid via gateway)",
             addToCalendarUrl: addToCalendarUrlRecovered,
             memberNameFallback: row.display_name || "A member",
             paymentMethod: row.payment_gateway || "razorpay",
@@ -1720,6 +1762,10 @@ Deno.serve(async (req) => {
           { headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       } catch (e) {
+        if (creditSettlement?.booking) {
+          console.error("Credit booking confirmed; follow-up notification failed:", (e as Error).message);
+          return new Response(JSON.stringify({ booking: creditSettlement.booking, notification_warning: "Booking confirmed; notification could not be completed" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
         await release(`unexpected error: ${(e as Error).message}`);
         throw e;
       }
@@ -3072,13 +3118,14 @@ Deno.serve(async (req) => {
             Authorization: req.headers.get("Authorization") ?? "",
             apikey: req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "",
           },
-          body: JSON.stringify({ action: innerAction, booking_id: booking.id }),
+          body: JSON.stringify({ action: innerAction, booking_id: booking.id, disposition: params.disposition }),
         });
-        bookingResult = await innerRes.json().catch(() => ({}));
-        if (!innerRes.ok) {
+        try {
+          bookingResult = await linkedCancellationResult(innerRes);
+        } catch (error) {
           return new Response(
-            JSON.stringify({ error: bookingResult?.error || "Failed to cancel linked booking" }),
-            { status: innerRes.status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+            JSON.stringify({ error: (error as Error).message }),
+            { headers: { ...corsHeaders, "Content-Type": "application/json" } }
           );
         }
       }

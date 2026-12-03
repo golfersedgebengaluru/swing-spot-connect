@@ -15,13 +15,10 @@ import { cashfreeCreds, type CheckoutGatewayName, loadCheckoutGateway } from "..
 import { safeAppRedirect } from "../_shared/app-origins.ts";
 import { memberAgeConsentAllowed } from "../_shared/age-consent.ts";
 import { validateHeadcount } from "../_shared/booking-headcount.ts";
+import { reserveBookingCredit, releaseBookingCredit } from "../_shared/booking-credit.ts";
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") || "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+const responseCors = { ...corsHeaders, "Access-Control-Allow-Methods": "POST, OPTIONS" };
 
 const MAX_BODY_BYTES = 10_000;
 
@@ -41,6 +38,8 @@ const BookingOrder = Coupon.extend({
   duration_minutes: z.number().int().positive().max(24 * 60),
   session_type: z.string().min(1).max(50),
   num_players: z.number().int().min(1).max(6).optional(),
+  use_credit: z.boolean().optional(),
+  request_id: z.string().uuid().optional(),
   local_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   guest: z.object({
     name: z.string().trim().min(1).max(120),
@@ -54,21 +53,25 @@ const HourPackageOrder = Coupon.extend({
   package_id: z.string().uuid(),
 });
 
-const OrderSchema = z.discriminatedUnion("purpose", [BookingOrder, HourPackageOrder]);
+const ReleaseCredit = z.object({ purpose: z.literal("release_credit"), request_id: z.string().uuid() });
+const OrderSchema = z.discriminatedUnion("purpose", [BookingOrder, HourPackageOrder, ReleaseCredit]);
 
 // Errors are returned with 200 so the browser can show the message (project convention).
 const json = (payload: unknown, _status = 200) =>
   new Response(JSON.stringify(payload), {
     status: 200,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...responseCors, "Content-Type": "application/json" },
   });
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response(null, { headers: responseCors });
 
   // Set once a slot is held so the catch below can free it.
   let releaseHeldSlot: (() => Promise<void>) | null = null;
   let paymentHoldId: string | null = null;
+  let releaseCredit: (() => Promise<void>) | null = null;
+  let reservedCreditId: string | null = null;
+  let creditAmount = 0;
   try {
     if (Number(req.headers.get("content-length") || 0) > MAX_BODY_BYTES) {
       return json({ error: "Request body too large" }, 413);
@@ -93,6 +96,14 @@ serve(async (req) => {
       user = data.user && !data.user.is_anonymous ? data.user : null;
     }
 
+    if (order.purpose === "release_credit") {
+      if (!user) return json({ error: "Sign in required" });
+      const { data: credit } = await admin.from("booking_credit_checkouts").select("id, customer_id").eq("id", order.request_id).maybeSingle();
+      if (!credit || credit.customer_id !== user.id) return json({ error: "Checkout not found" });
+      await releaseBookingCredit(admin, credit.id);
+      return json({ released: true });
+    }
+
     if (user) {
       if (!await memberAgeConsentAllowed(admin, user.id)) {
         return json({ error: "Please complete the age and policy check in your account before making a payment." }, 403);
@@ -115,26 +126,29 @@ serve(async (req) => {
     let currency: string;
     let amount: number;
     let notes: Record<string, string>;
-    let stashPending: (orderId: string, gateway: CheckoutGatewayName) => PromiseLike<{ error: { message: string } | null }>;
+    let stashPending: (orderId: string, gateway: string) => PromiseLike<{ error: { message: string } | null }>;
     // Who is paying — Cashfree requires a phone number for every order.
     let payer: { userId: string | null; name: string | null; email: string | null; phone: string | null };
     const memberPayer = async () => {
-      const { data: p } = await admin.from("profiles").select("display_name, phone").eq("user_id", user!.id).maybeSingle();
+      if (!user) throw new CheckoutError("Sign in required");
+      const { data: p } = await admin.from("profiles").select("display_name, phone").eq("user_id", user.id).maybeSingle();
       return {
-        userId: user!.id,
-        name: p?.display_name || (user!.user_metadata?.display_name as string | undefined) || null,
-        email: user!.email ?? null,
+        userId: user.id,
+        name: p?.display_name || (user.user_metadata?.display_name as string | undefined) || null,
+        email: user.email ?? null,
         phone: p?.phone ?? null,
       };
     };
     // Any failure before the pending record exists must free the held slot.
     const failWithHoldReleased = async (payload: unknown, status: number) => {
       await releaseHold(admin, paymentHoldId);
+      if (releaseCredit) await releaseCredit();
       paymentHoldId = null;
       return json(payload, status);
     };
 
     if (order.purpose === "booking") {
+      if (order.use_credit && (!user || !order.request_id)) return json({ error: "Sign in and start a new credit checkout" });
       const numPlayers = validateHeadcount(order.num_players, order.session_type);
       if (!user && !order.guest) return json({ error: "Guest contact details are required" }, 400);
       let bay = await loadBay(admin, order.bay_id);
@@ -165,12 +179,27 @@ serve(async (req) => {
       const charge = bookingCharge(Number(price.price_per_hour), order.duration_minutes, await applyCoupon(total));
       if (charge.amount <= 0) return json({ error: "Price not available for this selection." }, 400);
 
+      if (order.use_credit && user && order.request_id) {
+        const credit = await reserveBookingCredit(admin, {
+          customerId: user.id, requestId: order.request_id, city: bay.city,
+          currency: price.currency || "INR", total: charge.amount,
+          payload: { bay_id: order.bay_id, start_time: startTime, end_time: endTime, session_type: order.session_type, num_players: numPlayers, coupon_code: order.coupon_code ?? null },
+        });
+        if (!credit.new) {
+          if (credit.status === "consumed" && credit.booking_id) return json({ gateway: "customer_credit", order_id: credit.order_ref, booking_id: credit.booking_id, credit_amount: credit.credit_amount });
+          return json({ error: "This checkout has already started. Check My Bookings before trying again." });
+        }
+        reservedCreditId = credit.id;
+        releaseCredit = () => releaseBookingCredit(admin, credit.id);
+        creditAmount = Number(credit.credit_amount);
+      }
+
       // App-calendar cities hold a free bay of this type for the payment window.
       if (bookingMode.source === "app") {
         const reservation = await reserveBay(admin, {
           bay, exact: false, start: startTime, end: endTime, holdMinutes: PAYMENT_HOLD_MINUTES,
         });
-        if (!reservation) return json({ error: "This time is no longer available. Please pick another slot." }, 409);
+        if (!reservation) return failWithHoldReleased({ error: "This time is no longer available. Please pick another slot." }, 409);
         paymentHoldId = reservation.hold_id;
         if (reservation.bay_id !== bay.id) bay = (await loadBay(admin, reservation.bay_id)) ?? bay;
       }
@@ -178,7 +207,7 @@ serve(async (req) => {
 
       city = heldBay.city;
       currency = price.currency || "INR";
-      amount = charge.amount;
+      amount = Math.round((charge.amount - creditAmount) * 100) / 100;
       notes = { bay: heldBay.name, city, date: order.local_date, duration: `${order.duration_minutes / 60}h`, session_type: order.session_type };
       const common = {
         city, bay_id: heldBay.id, bay_name: heldBay.name, start_time: startTime, end_time: endTime,
@@ -187,18 +216,19 @@ serve(async (req) => {
         amount: charge.amount, currency, coupon_code: order.coupon_code ?? null,
         discount_amount: charge.discount, original_amount: charge.total,
       };
-      payer = user
-        ? await memberPayer()
-        : { userId: null, name: order.guest!.name, email: order.guest!.email, phone: order.guest!.phone };
-      stashPending = user
-        ? (orderId, gateway) => admin.from("pending_bookings").insert({
-            ...common, razorpay_order_id: orderId, payment_gateway: gateway, user_id: user!.id,
-            display_name: (user!.user_metadata?.display_name as string | undefined) || user!.email || null,
-          })
-        : (orderId, gateway) => admin.from("pending_guest_bookings").insert({
-            ...common, razorpay_order_id: orderId, payment_gateway: gateway,
-            guest_name: order.guest!.name, guest_email: order.guest!.email, guest_phone: order.guest!.phone,
-          });
+      if (user) {
+        payer = await memberPayer();
+        const member = user;
+        stashPending = (orderId, gateway) => admin.from("pending_bookings").insert({
+          ...common, razorpay_order_id: orderId, payment_gateway: gateway, user_id: member.id,
+          display_name: payer.name || member.email || null,
+        });
+      } else {
+        const guest = order.guest;
+        if (!guest) return failWithHoldReleased({ error: "Guest details are required" }, 400);
+        payer = { userId: null, name: guest.name, email: guest.email, phone: guest.phone };
+        stashPending = (orderId, gateway) => admin.from("pending_guest_bookings").insert({ ...common, razorpay_order_id: orderId, payment_gateway: gateway, guest_name: guest.name, guest_email: guest.email, guest_phone: guest.phone });
+      }
     } else {
       if (!user) return json({ error: "Please sign in to buy hours" }, 401);
       const [{ data: pkg }, { data: profile }] = await Promise.all([
@@ -216,11 +246,27 @@ serve(async (req) => {
       notes = { type: "hour_package", hours: String(pkg.hours), label: pkg.label || "", user_id: user.id };
       payer = await memberPayer();
       stashPending = (orderId, gateway) => admin.from("pending_purchases").insert({
-        user_id: user!.id, razorpay_order_id: orderId, payment_gateway: gateway, package_hours: pkg.hours, package_price: pkg.price,
+        user_id: payer.userId, razorpay_order_id: orderId, payment_gateway: gateway, package_hours: pkg.hours, package_price: pkg.price,
         package_label: pkg.label || `${pkg.hours}h Package`, currency, city, status: "pending",
         // Snapshot the validity so later package edits cannot change what this buyer got.
         membership_validity_months: pkg.membership_validity_months ?? null,
       });
+    }
+
+    if (reservedCreditId && amount === 0) {
+      const orderId = `credit_${reservedCreditId}`;
+      const { error: linked } = await admin.from("booking_credit_checkouts").update({ order_ref: orderId }).eq("id", reservedCreditId);
+      const { error: stashed } = linked ? { error: linked } : await stashPending(orderId, "customer_credit");
+      if (stashed) return failWithHoldReleased({ error: "Could not start credit booking" }, 500);
+      if (paymentHoldId) await admin.from("bay_holds").update({ razorpay_order_id: orderId }).eq("id", paymentHoldId);
+      const response = await fetch(`${supabaseUrl}/functions/v1/calendar-sync`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` },
+        body: JSON.stringify({ action: "finalize_pending_member_booking", razorpay_order_id: orderId }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.error || !result.booking?.id) return failWithHoldReleased({ error: result.error || "Credit booking could not be confirmed. Check My Bookings before retrying." }, 500);
+      releaseCredit = null;
+      return json({ gateway: "customer_credit", order_id: orderId, booking_id: result.booking.id, credit_amount: creditAmount, charge_amount: 0 });
     }
 
     const gateway = await loadCheckoutGateway(admin, city, { userId: user?.id ?? null });
@@ -283,6 +329,10 @@ serve(async (req) => {
     }
 
     // The pending record is what the payment alert finalizes; without it no payment may be taken.
+    if (reservedCreditId) {
+      const { error } = await admin.from("booking_credit_checkouts").update({ order_ref: orderId }).eq("id", reservedCreditId);
+      if (error) return failWithHoldReleased({ error: "Could not link credit payment" }, 500);
+    }
     const { error: stashErr } = await stashPending(orderId, gateway.name);
     if (stashErr) {
       console.error("create-razorpay-order pending record failed:", stashErr.message);
@@ -292,10 +342,12 @@ serve(async (req) => {
       await admin.from("bay_holds").update({ razorpay_order_id: orderId }).eq("id", paymentHoldId);
     }
 
-    return json({ ...checkout, ...(paymentHoldId ? { hold_minutes: PAYMENT_HOLD_MINUTES } : {}) });
+    return json({ ...checkout, credit_amount: creditAmount, ...(paymentHoldId || reservedCreditId ? { hold_minutes: PAYMENT_HOLD_MINUTES } : {}) });
   } catch (err) {
     if (paymentHoldId && releaseHeldSlot) await releaseHeldSlot().catch(() => {});
+    if (releaseCredit) await releaseCredit().catch(() => {});
     if (err instanceof CheckoutError) return json({ error: err.message }, 400);
+    if (err instanceof Error && /credit|Checkout request/i.test(err.message)) return json({ error: err.message });
     console.error("create-razorpay-order error:", (err as Error).message);
     return json({ error: "Internal server error" }, 500);
   }

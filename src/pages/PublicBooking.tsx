@@ -32,11 +32,18 @@ import { ValidateCouponResult, calculateDiscount, getSessionId, useRedeemCoupon 
 import { BookingTerms } from "@/components/BookingTerms";
 import { waitForPaymentFinalization } from "@/hooks/usePaymentFinalization";
 import { PAYMENT_CANCELLED, payForOrder, type CheckoutOrder } from "@/lib/online-checkout";
+import { useMemberCredit, creditMoney } from "@/hooks/useMemberCredit";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useQueryClient } from "@tanstack/react-query";
 
 type Step = "select" | "payment" | "confirm";
 
 export default function PublicBooking() {
+  const [prefill] = useState(() => new URLSearchParams(window.location.search));
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const { data: credit, error: creditError, refetch: refreshCredit } = useMemberCredit();
+  const [useCredit, setUseCredit] = useState(false);
   const { toast } = useToast();
   const { data: bays, isLoading: loadingBays } = useBays();
   const { data: balance } = useUserHoursBalance();
@@ -48,12 +55,12 @@ export default function PublicBooking() {
   const [couponDiscount, setCouponDiscount] = useState(0);
 
   const [step, setStep] = useState<Step>("select");
-  const [selectedCity, setSelectedCity] = useState("");
-  const [selectedBayId, setSelectedBayId] = useState("");
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>();
-  const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
-  const [duration, setDuration] = useState(60);
-  const [numPlayers, setNumPlayers] = useState(1);
+  const [selectedCity, setSelectedCity] = useState(prefill.get("city") || "");
+  const [selectedBayId, setSelectedBayId] = useState(prefill.get("bay") || "");
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(() => { const date = prefill.get("date"); return date && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) ? new Date(`${date}T12:00:00`) : undefined; });
+  const [selectedSlot, setSelectedSlot] = useState<string | null>(() => { const start = prefill.get("start"); return start && Number.isFinite(Date.parse(start)) ? new Date(start).toISOString() : null; });
+  const [duration, setDuration] = useState(() => [60, 90, 120, 150, 180].includes(Number(prefill.get("duration"))) ? Number(prefill.get("duration")) : 60);
+  const [numPlayers, setNumPlayers] = useState(() => { const n = Number(prefill.get("players")); return Number.isInteger(n) && n >= 1 && n <= 6 ? n : 1; });
   const sessionType = numPlayers === 1 ? "individual" : numPlayers === 2 ? "couple" : "group";
 
   // Payment method: "hours" or "pay"
@@ -117,6 +124,10 @@ export default function PublicBooking() {
 
   const totalCost = currentPrice ? currentPrice.price_per_hour * (duration / 60) : 0;
   const finalBookingTotal = Math.max(0, totalCost - couponDiscount);
+  const currency = currentPrice?.currency || "INR";
+  const availableCredit = credit?.balances.find(b => b.currency === currency)?.available ?? 0;
+  const appliedCredit = useCredit && user && paymentMethod === "pay" ? Math.min(availableCredit, finalBookingTotal) : 0;
+  const onlinePayable = Math.round((finalBookingTotal - appliedCredit) * 100) / 100;
 
   const endTime = useMemo(() => {
     if (!selectedSlot) return null;
@@ -149,6 +160,9 @@ export default function PublicBooking() {
   const handleConfirmBooking = async () => {
     if (!selectedSlot || !endTime || !currentBay) return;
     setIsProcessing(true);
+    const requestId = crypto.randomUUID();
+    let creditCheckoutStarted = false;
+    let paymentReceived = false;
 
     try {
       if (hoursAllowed && paymentMethod === "hours") {
@@ -186,6 +200,8 @@ export default function PublicBooking() {
             duration_minutes: duration,
             session_type: sessionType,
             num_players: numPlayers,
+            use_credit: appliedCredit > 0,
+            request_id: appliedCredit > 0 ? requestId : undefined,
             local_date: selectedDate ? format(selectedDate, "yyyy-MM-dd") : "",
             coupon_code: appliedCoupon?.code || undefined,
             coupon_session_id: user ? undefined : getSessionId(),
@@ -198,12 +214,20 @@ export default function PublicBooking() {
         }
 
         const checkoutOrder = orderRes.data as CheckoutOrder;
+        creditCheckoutStarted = Number(checkoutOrder.credit_amount) > 0;
+        if (checkoutOrder.booking_id) {
+          paymentReceived = true;
+          setBookingComplete(true);
+          toast({ title: "Booking Confirmed!", description: "Paid using your available credit." });
+          return;
+        }
 
         // 2. Open the payment window. The slot is held only while it is open.
         await payForOrder(checkoutOrder, {
           description: `${bayLabel} · ${duration / 60}h ${sessionType}`,
           prefill: user ? undefined : { name: guestName, email: guestEmail, contact: guestPhone },
         });
+        paymentReceived = true;
 
         // 3. The server (authoritative) finalizes the booking, revenue row,
         // calendar event and emails for BOTH guests and signed-in members.
@@ -246,12 +270,17 @@ export default function PublicBooking() {
 
       }
     } catch (err: any) {
+      if (creditCheckoutStarted && !paymentReceived) {
+        const { data, error } = await supabase.functions.invoke("create-razorpay-order", { body: { purpose: "release_credit", request_id: requestId } });
+        if (error || data?.error) toast({ title: "Credit temporarily reserved", description: "It becomes available again when the ten-minute payment window ends.", variant: "destructive" });
+      }
       if (err.message !== PAYMENT_CANCELLED) {
         toast({ title: "Booking Failed", description: err.message, variant: "destructive" });
       }
     } finally {
       setIsProcessing(false);
       setIsFinalizing(false);
+      for (const key of ["member_credit", "my_bookings", "available_slots", "advance_balance", "advance_transactions"]) queryClient.invalidateQueries({ queryKey: [key] });
     }
   };
 
@@ -695,6 +724,17 @@ export default function PublicBooking() {
                       </p>
                     </div>
                   </button>
+                  {user && paymentMethod === "pay" && (
+                    <div className="border-t border-border pt-3 space-y-2">
+                      {creditError ? <div role="alert" className="text-sm"><p className="text-destructive">Available credit could not be checked.</p><Button variant="outline" size="sm" onClick={() => refreshCredit()}>Retry</Button></div> : (
+                        <label className="flex items-start gap-3 text-sm cursor-pointer">
+                          <Checkbox checked={useCredit && availableCredit > 0} disabled={availableCredit <= 0 || isProcessing} onCheckedChange={checked => setUseCredit(checked === true)} />
+                          <span><span className="font-medium">Use available credit</span><span className="block text-muted-foreground">{creditMoney(availableCredit, currency)} available</span></span>
+                        </label>
+                      )}
+                      {appliedCredit > 0 && <div className="space-y-1 text-sm"><p className="flex justify-between gap-2"><span>Credit applied</span><span>{creditMoney(appliedCredit, currency)}</span></p><p className="flex justify-between gap-2 font-medium"><span>Pay online</span><span>{creditMoney(onlinePayable, currency)}</span></p></div>}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 
@@ -731,7 +771,7 @@ export default function PublicBooking() {
                 ) : paymentMethod === "hours" ? (
                   `Confirm & Deduct ${hoursNeeded}h`
                 ) : (
-                  `Pay ₹${finalBookingTotal.toLocaleString()} & Book`
+                  appliedCredit > 0 && onlinePayable === 0 ? "Confirm & Use Credit" : `Pay ${creditMoney(onlinePayable, currency)} & Book`
                 )}
               </Button>
 

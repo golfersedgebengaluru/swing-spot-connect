@@ -1,168 +1,53 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Loader2, Wallet, AlertTriangle } from "lucide-react";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Loader2 } from "lucide-react";
+import { creditMoney } from "@/hooks/useMemberCredit";
 
 export type CancellationDisposition = "advance_credit" | "external_refund" | "hours";
-
-interface Props {
-  booking: any | null;
-  onOpenChange: (open: boolean) => void;
-  onConfirm: (disposition: CancellationDisposition) => void;
-  isPending?: boolean;
-  /** Optional title prefix (e.g. "Admin Cancel") */
-  titlePrefix?: string;
-}
+interface Booking { id: string; city: string; bay_id?: string | null; session_type?: string | null; duration_minutes?: number; status?: string; }
+interface Props { booking: Booking | null; onOpenChange: (open: boolean) => void; onConfirm: (disposition: CancellationDisposition) => void; isPending?: boolean; titlePrefix?: string; }
 
 export function CancellationDispositionDialog({ booking, onOpenChange, onConfirm, isPending, titlePrefix }: Props) {
   const open = !!booking;
-
-  const { data: paymentInfo, isLoading } = useQuery({
-    queryKey: ["booking-payment-info", booking?.id],
-    enabled: open && !!booking?.id,
+  const { data: paymentInfo, isLoading, error, refetch } = useQuery({
+    queryKey: ["booking-payment-info", booking?.id], enabled: open,
     queryFn: async () => {
-      const [{ data: rev }, { data: bc }] = await Promise.all([
-        supabase
-          .from("revenue_transactions")
-          .select("amount, currency, user_id")
-          .eq("booking_id", booking!.id)
-          .in("transaction_type", ["payment", "guest_booking"])
-          .gt("amount", 0)
-          .maybeSingle(),
-        supabase
-          .from("bay_config")
-          .select("cancellation_fee_pct")
-          .eq("city", booking!.city)
-          .maybeSingle(),
+      if (!booking) throw new Error("Booking required");
+      const [rev, config, bay] = await Promise.all([
+        supabase.from("revenue_transactions").select("amount, currency, user_id, metadata").eq("booking_id", booking.id).in("transaction_type", ["payment", "guest_booking"]).eq("status", "confirmed").gt("amount", 0).maybeSingle(),
+        supabase.from("bay_config").select("cancellation_fee_pct").eq("city", booking.city).maybeSingle(),
+        booking.bay_id ? supabase.from("bays").select("coaching_hours, coaching_cancellation_refund_hours").eq("id", booking.bay_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
       ]);
-      return {
-        paidAmount: rev?.amount ? Number(rev.amount) : 0,
-        currency: rev?.currency || "INR",
-        // Store credit has to sit in an account. Walk-in/guest sales have no
-        // member account, so that option is not offered for them.
-        hasAccount: !!rev?.user_id,
-        feePct: Number((bc as any)?.cancellation_fee_pct ?? 10),
-      };
+      if (rev.error || config.error || bay.error) throw new Error("Payment details could not be verified");
+      const feePct = Number(config.data?.cancellation_fee_pct ?? 10);
+      if (!Number.isFinite(feePct) || feePct < 0 || feePct > 100) throw new Error("Cancellation charge needs staff review");
+      const multiplier = bay.data?.coaching_hours ?? 1;
+      const hoursRefund = booking.status === "pending" ? 0 : (booking.session_type === "coaching" ? Math.min(bay.data?.coaching_cancellation_refund_hours ?? multiplier, multiplier) : 1) * (booking.duration_minutes ?? 60) / 60;
+      const hoursCharged = booking.session_type === "coaching" ? multiplier * (booking.duration_minutes ?? 60) / 60 : (booking.duration_minutes ?? 60) / 60;
+      const metadata = rev.data?.metadata;
+      const creditPart = metadata && typeof metadata === "object" && !Array.isArray(metadata) ? Number(metadata.credit_amount ?? 0) : 0;
+      return { paidAmount: Number(rev.data?.amount ?? 0), currency: rev.data?.currency || "INR", hasAccount: !!rev.data?.user_id, feePct, hoursRefund, hoursPenalty: booking.status === "pending" ? 0 : Math.max(0, hoursCharged - hoursRefund), creditPart };
     },
   });
-
   const [choice, setChoice] = useState<CancellationDisposition | null>(null);
-
-  useEffect(() => {
-    if (!open) setChoice(null);
-  }, [open]);
-
+  useEffect(() => { setChoice(null); }, [booking?.id]);
   const isPaid = (paymentInfo?.paidAmount ?? 0) > 0;
-  const feePct = paymentInfo?.feePct ?? 10;
   const paid = paymentInfo?.paidAmount ?? 0;
-  const refundAmount = Math.max(0, paid * (1 - feePct / 100));
-  const feeAmount = paid - refundAmount;
-  const currencySym = paymentInfo?.currency === "INR" ? "₹" : (paymentInfo?.currency || "");
-  const canHoldCredit = paymentInfo?.hasAccount ?? false;
-
-  // Guest sale: only the external refund makes sense, so preselect it.
-  useEffect(() => {
-    if (open && isPaid && !canHoldCredit) setChoice("external_refund");
-  }, [open, isPaid, canHoldCredit]);
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{titlePrefix ? `${titlePrefix}: ` : ""}Cancel this booking?</DialogTitle>
-          <DialogDescription>
-            {isLoading
-              ? "Checking payment details…"
-              : isPaid
-                ? "This is a paid booking. Choose how to handle the refund."
-                : "Your hours will be refunded. This action cannot be undone."}
-          </DialogDescription>
-        </DialogHeader>
-
-        {isLoading ? (
-          <div className="flex justify-center py-6">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : isPaid ? (
-          <div className="space-y-3">
-            <button
-              type="button"
-              onClick={() => canHoldCredit && setChoice("advance_credit")}
-              disabled={!canHoldCredit}
-              className={`w-full text-left rounded-lg border p-3 transition ${
-                !canHoldCredit
-                  ? "border-border opacity-60 cursor-not-allowed"
-                  : choice === "advance_credit"
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:bg-muted/50"
-              }`}
-            >
-              <div className="flex items-start gap-2">
-                <Wallet className="h-5 w-5 mt-0.5 text-primary" />
-                <div className="flex-1">
-                  <p className="font-medium">Credit note / Customer advance</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {canHoldCredit
-                      ? `Full amount ${currencySym}${paid.toFixed(2)} parked as credit for future use. No cancellation charge.`
-                      : "Not available: this was paid as a walk-in/guest sale with no member account, so credit cannot be held. Refund it to the original payment method, or create an account for this customer first."}
-                  </p>
-                </div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setChoice("external_refund")}
-              className={`w-full text-left rounded-lg border p-3 transition ${
-                choice === "external_refund" ? "border-orange-500 bg-orange-500/10" : "border-border hover:bg-muted/50"
-              }`}
-            >
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="h-5 w-5 mt-0.5 text-orange-600" />
-                <div className="flex-1">
-                  <p className="font-medium text-orange-700 dark:text-orange-400">
-                    Refund to original payment method
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {feePct}% cancellation charge applies. You will be refunded{" "}
-                    <span className="font-semibold text-foreground">
-                      {currencySym}{refundAmount.toFixed(2)}
-                    </span>{" "}
-                    (charge: {currencySym}{feeAmount.toFixed(2)}). Refund processed externally — please allow 5–7 business days.
-                  </p>
-                </div>
-              </div>
-            </button>
-          </div>
-        ) : null}
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-            Keep Booking
-          </Button>
-          {isPaid ? (
-            <Button
-              onClick={() => choice && onConfirm(choice)}
-              disabled={!choice || isPending}
-              className={choice === "external_refund" ? "bg-orange-600 hover:bg-orange-700 text-white" : ""}
-            >
-              {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm Cancellation"}
-            </Button>
-          ) : (
-            <Button
-              onClick={() => onConfirm("hours")}
-              disabled={isPending}
-              variant="destructive"
-            >
-              {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Yes – Cancel Booking"}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+  const refund = Math.round(paid * (1 - (paymentInfo?.feePct ?? 10) / 100) * 100) / 100;
+  const restored = paid > 0 ? Math.round(refund * (paymentInfo?.creditPart ?? 0) / paid * 100) / 100 : 0;
+  const money = (n: number) => creditMoney(n, paymentInfo?.currency || "INR");
+  useEffect(() => { if (open && isPaid && !paymentInfo?.hasAccount) setChoice("external_refund"); }, [open, isPaid, paymentInfo?.hasAccount]);
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>{titlePrefix ? `${titlePrefix}: ` : ""}Cancel this booking?</DialogTitle><DialogDescription>{isLoading ? "Checking payment details…" : error ? "Cancellation details are unavailable." : isPaid ? "Choose credit or request a refund." : `Hours returned: ${paymentInfo?.hoursRefund ?? 0}h.${paymentInfo?.hoursPenalty ? ` Cancellation penalty: ${paymentInfo.hoursPenalty}h.` : ""} This action cannot be undone.`}</DialogDescription></DialogHeader>
+      {isLoading ? <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" /> : error ? <div role="alert"><p className="text-sm text-destructive">Unable to verify this booking's payment. Please retry or contact staff.</p><Button variant="outline" onClick={() => refetch()}>Retry</Button></div> : isPaid ? <RadioGroup value={choice ?? ""} onValueChange={v => setChoice(v as CancellationDisposition)}>
+        <label className="flex items-start gap-3 rounded-lg border border-border p-3 cursor-pointer"><RadioGroupItem value="advance_credit" disabled={!paymentInfo?.hasAccount || isPending} className="mt-1 shrink-0" /><span className="min-w-0"><span className="block font-medium">Keep as credit</span><span className="block mt-1 text-sm text-muted-foreground">{paymentInfo?.hasAccount ? `${money(paid)} available for future bookings. No cancellation charge.` : "A member account is required to keep credit."}</span></span></label>
+        <label className="flex items-start gap-3 rounded-lg border border-border p-3 cursor-pointer"><RadioGroupItem value="external_refund" disabled={isPending} className="mt-1 shrink-0" /><span className="min-w-0"><span className="block font-medium">Request refund</span><span className="block mt-1 text-sm text-muted-foreground">{paymentInfo?.feePct}% cancellation charge: {money(paid-refund)}. {restored > 0 ? `${money(restored)} returns to your credit; ${money(refund-restored)} is refunded externally.` : `${money(refund)} refunded externally.`} Staff must return the money separately.</span></span></label>
+      </RadioGroup> : null}
+      <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>Keep Booking</Button><Button variant="destructive" disabled={isLoading || !!error || isPending || (isPaid && !choice)} onClick={() => onConfirm(isPaid && choice ? choice : "hours")}>{isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm Cancellation"}</Button></DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }

@@ -1,0 +1,3 @@
+ALTER TABLE public.pending_bookings DROP CONSTRAINT IF EXISTS pending_bookings_payment_gateway_check;
+ALTER TABLE public.pending_bookings ADD CONSTRAINT pending_bookings_payment_gateway_check CHECK(payment_gateway IN ('razorpay','cashfree','customer_credit','Cash','UPI','Card','Bank transfer','cash','upi','card','bank_transfer','manual','offline')) NOT VALID;
+ALTER TABLE public.pending_bookings VALIDATE CONSTRAINT pending_bookings_payment_gateway_check;

@@ -31,7 +31,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdmin } from "@/hooks/useAdmin";
-import { useAdvanceBalance, useDrawdownAdvance } from "@/hooks/useAdvanceAccount";
+import { useAdvanceBalance } from "@/hooks/useAdvanceAccount";
 import { useProfileBillingInfo } from "@/hooks/useCorporateAccounts";
 import { Building2 } from "lucide-react";
 import { resolveCorporateSelection } from "@/lib/corporate-selection";
@@ -298,7 +298,6 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
 
   // Advance balance
   const { data: advanceBalance } = useAdvanceBalance(customerUserId);
-  const drawdownAdvance = useDrawdownAdvance();
 
   // Corporate billing detection (skips per-session payment, defers to monthly invoice)
   const { data: billingInfo, isLoading: billingLoading, error: billingError } = useProfileBillingInfo(
@@ -340,6 +339,7 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
     setIsProcessing(true);
 
     try {
+      if (paymentMode === "hours" && advanceDrawdown > 0) throw new Error("Customer credit cannot be charged for a booking paid with hours. Choose manual payment to use credit.");
       if (paymentMode === "hours") {
         if (!customerUserId) throw new Error("Select a customer");
         const targetUserId = customerUserId;
@@ -397,6 +397,8 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
             corporate_account_id: corporateAccount?.id ?? null,
             backdated: isBackdated,
             parent_booking_id: participantOf?.id || null,
+            credit_amount: !isCorporate && advanceDrawdown > 0 ? advanceDrawdown : undefined,
+            request_id: !isCorporate && advanceDrawdown > 0 ? crypto.randomUUID() : undefined,
 
           },
         });
@@ -419,20 +421,6 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
 
       }
 
-      // Process advance drawdown — skip for corporate (deferred billing)
-      if (!isCorporate && advanceDrawdown > 0 && customerUserId && selectedCity) {
-        try {
-          await drawdownAdvance.mutateAsync({
-            customerId: customerUserId,
-            amount: advanceDrawdown,
-            description: `Drawdown against manual booking`,
-            city: selectedCity,
-          });
-        } catch (advErr: any) {
-          console.error("Advance drawdown failed (non-fatal):", advErr);
-        }
-      }
-
       // Invalidate all related queries
       queryClient.invalidateQueries({ queryKey: ["all_bookings"] });
       queryClient.invalidateQueries({ queryKey: ["my_bookings"] });
@@ -445,6 +433,7 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       queryClient.invalidateQueries({ queryKey: ["advance_balance"] });
+      queryClient.invalidateQueries({ queryKey: ["member_credit"] });
       queryClient.invalidateQueries({ queryKey: ["advance_transactions"] });
 
       setBookingComplete(true);

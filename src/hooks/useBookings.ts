@@ -239,6 +239,8 @@ export function useCancelBooking() {
       queryClient.invalidateQueries({ queryKey: ["member_hours"] });
       queryClient.invalidateQueries({ queryKey: ["user_hours_balance"] });
       queryClient.invalidateQueries({ queryKey: ["advance_balance"] });
+      queryClient.invalidateQueries({ queryKey: ["member_credit"] });
+      queryClient.invalidateQueries({ queryKey: ["customer_refunds"] });
       queryClient.invalidateQueries({ queryKey: ["advance_transactions"] });
       queryClient.invalidateQueries({ queryKey: ["advance_balances_all"] });
       queryClient.invalidateQueries({ queryKey: ["customer_invoice_history"] });

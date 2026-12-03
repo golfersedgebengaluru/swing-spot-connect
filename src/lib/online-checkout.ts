@@ -2,8 +2,11 @@ import { supabase } from "@/integrations/supabase/client";
 
 /** What create-razorpay-order returns: the city's chosen gateway decides the shape. */
 export interface CheckoutOrder {
-  gateway?: "razorpay" | "cashfree";
+  gateway?: "razorpay" | "cashfree" | "customer_credit";
   order_id: string;
+  booking_id?: string;
+  credit_amount?: number;
+  charge_amount?: number;
   // Razorpay
   key_id?: string;
   amount?: number;
@@ -41,6 +44,10 @@ function loadScript(id: string, src: string): Promise<boolean> {
  * pending checkout record to be finalized.
  */
 export async function payForOrder(order: CheckoutOrder, display: CheckoutDisplay): Promise<void> {
+  if (order.gateway === "customer_credit") {
+    if (!order.booking_id) throw new Error("Credit booking has not been confirmed");
+    return;
+  }
   if (order.gateway === "cashfree") return payWithCashfree(order);
   return payWithRazorpay(order, display);
 }

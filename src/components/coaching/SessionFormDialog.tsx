@@ -26,6 +26,10 @@ import { SessionLibrarySummary } from "./SessionLibrarySummary";
 import { useFocusLibrary, persistSessionSelection } from "@/hooks/useCoachingLibrary";
 import type { SessionSelection } from "@/lib/coaching-library";
 import { format, parseISO } from "date-fns";
+import { supabase } from "@/integrations/supabase/client";
+import { CancellationDispositionDialog, type CancellationDisposition } from "@/components/CancellationDispositionDialog";
+import { useToast } from "@/hooks/use-toast";
+import type { Database } from "@/integrations/supabase/types";
 
 interface Props {
   open: boolean;
@@ -61,6 +65,8 @@ export function SessionFormDialog({
   const { data: coachesList } = useCoaches();
   const save = useSaveSession();
   const del = useDeleteSession();
+  const { toast } = useToast();
+  const [cancelBooking, setCancelBooking] = useState<Database["public"]["Tables"]["bookings"]["Row"] | null>(null);
 
   const [pickedCoachId, setPickedCoachId] = useState<string>("");
 
@@ -204,13 +210,19 @@ export function SessionFormDialog({
 
   const handleDelete = async () => {
     if (!session) return;
+    if (session.booking_id) {
+      const { data, error } = await supabase.from("bookings").select("*").eq("id", session.booking_id).maybeSingle();
+      if (error || !data) { toast({ title: "Unable to check linked booking", variant: "destructive" }); return; }
+      setCancelBooking(data);
+      return;
+    }
     if (!confirm("Cancel this session? This will remove the booking, free the bay, and delete the calendar event. This cannot be undone.")) return;
     await del.mutateAsync(session.id);
     onOpenChange(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <><Dialog open={open && !cancelBooking} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{session ? "Edit Session" : "New Coaching Session"}</DialogTitle>
@@ -485,7 +497,7 @@ export function SessionFormDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
-    </Dialog>
+    </Dialog><CancellationDispositionDialog booking={cancelBooking} titlePrefix="Cancel session" onOpenChange={open => { if (!open) setCancelBooking(null); }} isPending={del.isPending} onConfirm={async (disposition: CancellationDisposition) => { if (!session) return; try { await del.mutateAsync({ sessionId: session.id, disposition }); setCancelBooking(null); onOpenChange(false); } catch { /* mutation reports the error; keep the dialog open */ } }} /></>
   );
 }
 

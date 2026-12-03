@@ -15,7 +15,6 @@ const SRC = path.resolve(__dirname, "../..");
 const read = (rel: string) => fs.readFileSync(path.resolve(SRC, rel), "utf8");
 
 const invoices = read("hooks/useInvoices.ts");
-const dialog = read("components/CancellationDispositionDialog.tsx");
 
 describe("useCancelInvoice", () => {
   it("reverses the linked revenue through the shared refund writer", () => {
@@ -51,18 +50,3 @@ describe("useCancelInvoice", () => {
   });
 });
 
-describe("cancellation dialog", () => {
-  it("knows whether the sale has an account behind it", () => {
-    expect(dialog).toContain('.select("amount, currency, user_id")');
-    expect(dialog).toContain("hasAccount: !!rev?.user_id");
-  });
-
-  it("disables store credit for a walk-in/guest sale and explains why", () => {
-    expect(dialog).toContain("disabled={!canHoldCredit}");
-    expect(dialog).toMatch(/walk-in\/guest sale with no member account/);
-  });
-
-  it("preselects the external refund for a guest sale", () => {
-    expect(dialog).toContain('if (open && isPaid && !canHoldCredit) setChoice("external_refund")');
-  });
-});

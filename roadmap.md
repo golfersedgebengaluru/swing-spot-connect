@@ -1,5 +1,12 @@
 # Roadmap
 
+## Member reusable credit (approved 3 December)
+- [ ] Show available customer credit and history in My Bookings
+- [ ] Reuse advance ledger for full-credit and split credit/gateway bay bookings, with atomic spending, replay protection and hold release
+- [ ] Align paid coaching cancellation with the existing credit/refund choice; show staff refund requests and completion
+- [ ] Keep membership cancellations staff-controlled; approved cancellations can choose reusable credit or refund
+- [ ] Test authorization, concurrent spending, partial payments, cancellation and recovery; verify signed-in member/admin flow and deploy compatible functions
+
 ## Cashfree alongside Razorpay — stage 1 (approved 20 November)
 - [x] Admin Payments (both screens): add Cashfree per city (App ID, Secret Key, test/live) and "Use for online payments"; can't switch off or remove the gateway in use
 - [x] Bay bookings (members and guests) and hour packages/memberships pay through the city's chosen gateway; server pricing and 10-minute hold kept

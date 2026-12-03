@@ -53,6 +53,13 @@ describe("useDeleteSession", () => {
     await expect(result.current.mutateAsync("s1")).rejects.toThrow(/forbidden/);
   });
 
+  it("forwards the paid cancellation choice rather than defaulting to hours", async () => {
+    mockFunctionsInvoke.mockResolvedValue({ data: { success: true }, error: null });
+    const { result } = renderHook(() => useDeleteSession(), { wrapper: wrapper() });
+    await result.current.mutateAsync({ sessionId: "s1", disposition: "external_refund" });
+    expect(mockFunctionsInvoke).toHaveBeenCalledWith("calendar-sync", { body: { action: "cancel_coaching_session", session_id: "s1", disposition: "external_refund" } });
+  });
+
   it("throws when the edge function transport errors", async () => {
     mockFunctionsInvoke.mockResolvedValue({ data: null, error: { message: "network" } });
     const { result } = renderHook(() => useDeleteSession(), { wrapper: wrapper() });

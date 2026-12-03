@@ -15,7 +15,7 @@ import { recognizedInRange } from "@/lib/membership-recognition";
 import { getCurrencySymbol } from "@/lib/currencies";
 import { useBays } from "@/hooks/useBookings";
 
-const REFUND_METHODS = ["Cash", "UPI", "Card", "Bank transfer", "Online gateway"];
+const REFUND_METHODS = ["Customer credit", "Refund request", "Cash", "UPI", "Card", "Bank transfer", "Online gateway"];
 const day = (d: string) => format(new Date(`${d}T00:00:00`), "d MMM yyyy");
 const formatMoney = (symbol: string) => (n: number) => `${symbol}${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -65,7 +65,7 @@ function CancelMembershipDialog({ membership, symbol, onClose }: { membership: M
       return;
     }
     if (refund > 0 && !method) {
-      toast({ title: "Choose how the refund was paid", variant: "destructive" });
+      toast({ title: "Choose customer credit, a refund request or how the refund was paid", variant: "destructive" });
       return;
     }
     try {
@@ -107,10 +107,10 @@ function CancelMembershipDialog({ membership, symbol, onClose }: { membership: M
           </div>
           {refund > 0 && (
             <div>
-              <Label>Refund paid by</Label>
+              <Label>Credit or refund</Label>
               <Select value={method} onValueChange={setMethod}>
                 <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
-                <SelectContent>{REFUND_METHODS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                  <SelectContent>{REFUND_METHODS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           )}
@@ -157,7 +157,7 @@ export function MembershipsCard({ keys }: { keys: (string | null | undefined)[] 
                 <p className="text-muted-foreground">
                   {day(m.starts_on)} – {day(m.ends_on)} · {money(Number(m.amount))}
                   {hours ? ` · ${hours}` : ""}
-                  {m.status === "cancelled" && Number(m.refund_amount) > 0 ? ` · refunded ${money(Number(m.refund_amount))}` : ""}
+                    {m.status === "cancelled" && Number(m.refund_amount) > 0 ? ` · cancellation amount ${money(Number(m.refund_amount))}` : ""}
                 </p>
               </div>
               {m.status === "active" && (

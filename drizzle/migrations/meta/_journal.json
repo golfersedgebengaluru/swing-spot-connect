@@ -288,6 +288,55 @@
       "when": 1796042912610,
       "tag": "0040_league_email_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796264246507,
+      "tag": "0041_member_booking_credit",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796264286229,
+      "tag": "0042_atomic_credit_booking",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796264353124,
+      "tag": "0043_customer_refund_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796264568446,
+      "tag": "0044_credit_checkout_resolution",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796264729979,
+      "tag": "0045_staff_credit_booking",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796264861695,
+      "tag": "0046_credit_lock_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796265273425,
+      "tag": "0047_credit_payment_methods",
+      "breakpoints": true
     }
   ]
 }

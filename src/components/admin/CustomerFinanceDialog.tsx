@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { useCustomerReport } from "@/hooks/useCustomerReport";
 import { formatCustomerSpend } from "@/lib/customer-report";
+import { CustomerRefunds } from "@/components/CustomerRefunds";
 
 interface Props {
   open: boolean;
@@ -214,6 +215,7 @@ export function CustomerFinanceDialog({ open, onOpenChange, userId, profileId, d
             </div>
 
             <Separator />
+            <CustomerRefunds customerKeys={ids} city={city} staff />
 
             {/* Invoice documents */}
             <div>

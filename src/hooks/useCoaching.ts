@@ -508,12 +508,13 @@ export function useDeleteSession() {
   const qc = useQueryClient();
   const { toast } = useToast();
   return useMutation({
-    mutationFn: async (id: string) => {
-      // Route through calendar-sync so the linked booking + Google Calendar
-      // event are cancelled atomically. Server enforces that only admins
+    mutationFn: async (input: string | { sessionId: string; disposition: "advance_credit" | "external_refund" | "hours" }) => {
+      const id = typeof input === "string" ? input : input.sessionId;
+      // Route through calendar-sync so financial cancellation is confirmed
+      // before deleting the session. Server enforces that only admins
       // or the booking owner (student) can cancel — coaches are blocked.
       const { data, error } = await supabase.functions.invoke("calendar-sync", {
-        body: { action: "cancel_coaching_session", session_id: id },
+        body: { action: "cancel_coaching_session", session_id: id, ...(typeof input === "string" ? {} : { disposition: input.disposition }) },
       });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
@@ -522,6 +523,7 @@ export function useDeleteSession() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["coaching"] });
       qc.invalidateQueries({ queryKey: ["bookings"] });
+      for (const key of ["my_bookings", "all_bookings", "available_slots", "member_credit", "customer_refunds", "advance_balance", "advance_transactions", "invoices", "member_hours", "user_hours_balance", "hours_transactions"]) qc.invalidateQueries({ queryKey: [key] });
       toast({ title: "Session cancelled" });
     },
     onError: (e: any) => toast({ title: "Cancellation failed", description: e.message, variant: "destructive" }),

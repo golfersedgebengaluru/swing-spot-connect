@@ -8,6 +8,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from 
 vi.mock("@/hooks/useCustomerReport", () => ({ useCustomerReport: mocks.report }));
 vi.mock("@/hooks/useCurrency", () => ({ useDefaultCurrency: () => ({ format: (value: number) => `INR ${value}` }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock("@/components/CustomerRefunds", () => ({ CustomerRefunds: () => null }));
 vi.mock("@/hooks/useAdvanceAccount", () => ({
   useAdvanceBalance: () => ({ data: 1000, isLoading: false }),
   useAdvanceTransactions: () => ({ data: [{ id: "advance", amount: 1000, description: "Deposit", transaction_type: "credit", source_type: "manual_deposit", created_at: "2026-11-03T06:00:00Z" }], isLoading: false }),
