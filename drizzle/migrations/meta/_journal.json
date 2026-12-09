@@ -358,6 +358,20 @@
       "when": 1796304037390,
       "tag": "0050_customer_exception_date_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796799007958,
+      "tag": "0051_customer_credit_currency_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796799076563,
+      "tag": "0052_legacy_credit_currency_assignment",
+      "breakpoints": true
     }
   ]
 }

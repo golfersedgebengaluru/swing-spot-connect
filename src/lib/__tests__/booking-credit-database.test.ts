@@ -19,7 +19,7 @@ beforeAll(async()=>{
  await db.exec(sql('supabase/migrations/20260909131704_7440667c-42ed-4c4c-91a0-3807bb0b4053.sql'));
  await db.exec(sql('drizzle/migrations/0012_atomic_paid_booking_cancellation.sql'));
  await db.exec(sql('drizzle/migrations/0025_single_credit_note_number_per_cancellation.sql'));
- for(const file of ['0041_member_booking_credit','0042_atomic_credit_booking','0043_customer_refund_requests','0044_credit_checkout_resolution','0045_staff_credit_booking','0046_credit_lock_order']) await db.exec(sql(`drizzle/migrations/${file}.sql`));
+ for(const file of ['0041_member_booking_credit','0042_atomic_credit_booking','0043_customer_refund_requests','0044_credit_checkout_resolution','0045_staff_credit_booking','0046_credit_lock_order','0051_customer_credit_currency_default','0052_legacy_credit_currency_assignment']) await db.exec(sql(`drizzle/migrations/${file}.sql`));
 },30000);
 afterAll(async()=>{await db?.close()});
 beforeEach(async()=>{
@@ -45,6 +45,27 @@ async function cancel(disposition='advance_credit'){
  return (await one<{r:Record<string,unknown>}>(`SELECT cancel_paid_booking_atomic($1,$2,$3,false) r`,[b,user,disposition])).r;
 }
 describe('customer credit reservation and atomic settlement',()=>{
+ it('defaults an omitted or blank currency to INR when no location currency is available',async()=>{
+  await db.exec(`INSERT INTO advance_transactions(customer_id,amount,transaction_type,source_type,city) VALUES('${other}',170,'credit','manual_deposit','Default'); INSERT INTO advance_transactions(customer_id,amount,transaction_type,source_type,city,currency) VALUES('${other}',20,'credit','manual_deposit','Default','   ');`);
+  expect((await one<{n:string}>(`SELECT credit_available('${other}','INR',NULL) n`)).n).toBe('190');
+ });
+ it('preserves a selected currency and uses a configured location currency before the fallback',async()=>{
+  await db.exec(`UPDATE bays SET currency='USD'; INSERT INTO advance_transactions(customer_id,amount,transaction_type,source_type,city) VALUES('${other}',170,'credit','manual_deposit','Chennai'); INSERT INTO advance_transactions(customer_id,amount,transaction_type,source_type,city,currency) VALUES('${other}',120,'credit','manual_deposit','Chennai','EUR');`);
+  expect((await one<{n:string}>(`SELECT credit_available('${other}','USD',NULL) n`)).n).toBe('170');
+  expect((await one<{n:string}>(`SELECT credit_available('${other}','EUR',NULL) n`)).n).toBe('120');
+ });
+ it('assigns INR to legacy ₹700 deposits so a ₹120 debit against ₹170 succeeds once',async()=>{
+  await db.exec(`ALTER TABLE advance_transactions DISABLE TRIGGER guard_customer_credit; INSERT INTO advance_transactions(customer_id,amount,transaction_type,source_type,city,currency) VALUES('${other}',500,'credit','manual_deposit','Default',NULL),('${other}',200,'credit','manual_deposit','Default',NULL),('${other}',530,'debit','drawdown','Chennai','INR'); ALTER TABLE advance_transactions ENABLE TRIGGER guard_customer_credit; UPDATE advance_transactions SET currency='INR' WHERE customer_id='${other}' AND currency IS NULL;`);
+  expect((await one<{n:string}>(`SELECT credit_available('${other}','INR',NULL) n`)).n).toBe('170');
+  await db.exec(`INSERT INTO advance_transactions(customer_id,amount,transaction_type,source_type,city) VALUES('${other}',120,'debit','drawdown','Chennai')`);
+  expect((await one<{n:string}>(`SELECT credit_available('${other}','INR',NULL) n`)).n).toBe('50');
+  await expect(db.exec(`INSERT INTO advance_transactions(customer_id,amount,transaction_type,source_type,city) VALUES('${other}',120,'debit','drawdown','Chennai')`)).rejects.toThrow('Insufficient');
+ });
+ it('does not allow changing a saved currency or changing amounts during legacy assignment',async()=>{
+  await expect(db.exec(`UPDATE advance_transactions SET currency='USD' WHERE customer_id='${profile}'`)).rejects.toThrow('currency cannot be changed');
+  await db.exec(`ALTER TABLE advance_transactions DISABLE TRIGGER guard_customer_credit; INSERT INTO advance_transactions(customer_id,amount,transaction_type,source_type,city,currency) VALUES('${other}',170,'credit','manual_deposit','Default',NULL); ALTER TABLE advance_transactions ENABLE TRIGGER guard_customer_credit;`);
+  await expect(db.exec(`UPDATE advance_transactions SET currency='INR',amount=200 WHERE customer_id='${other}'`)).rejects.toThrow('preserve the original transaction');
+ });
  it('resolves pre-registration profile and signed-in identity to the same ₹1,250 balance',async()=>{expect(await available()).toBe(1250); await db.exec(`UPDATE test_actor SET uid='${user}',role='authenticated'`); const result=await one<{r:{balances:{available:number}[];history:unknown[]}}>('SELECT member_credit_summary() r'); expect(result.r.balances[0].available).toBe(1250);expect(result.r.history).toHaveLength(1);});
  it('reserves ₹1,180 for exactly ten minutes without spending it',async()=>{await db.exec('BEGIN'); try {const r=await reserve();expect(r.credit_amount).toBe(1180);expect(r.gateway_amount).toBe(0);expect(await available()).toBe(70);expect((await one<{seconds:string}>('SELECT extract(epoch FROM expires_at-created_at) seconds FROM booking_credit_checkouts')).seconds).toBe('600.000000');expect((await db.query('SELECT * FROM advance_transactions')).rows).toHaveLength(1);}finally{await db.exec('ROLLBACK');}});
  it('allows only one of two simultaneous ₹1,180 reservations',async()=>{const results=await Promise.allSettled([reserve(),reserve(1180,request2)]);const fulfilled=results.filter(r=>r.status==='fulfilled');expect(fulfilled).toHaveLength(2);expect((fulfilled[1] as PromiseFulfilledResult<Record<string,unknown>>).value.credit_amount).toBe(70);expect(await available()).toBe(0);});

@@ -275,7 +275,7 @@ export function BayConfigTab() {
       coaching_mode: editing.coaching_mode,
       coaching_hours: editing.coaching_hours,
       coaching_cancellation_refund_hours: editing.coaching_cancellation_refund_hours,
-      currency: editing.currency,
+      currency: editing.currency?.trim() || "INR",
       extended_hours_enabled: editing.extended_hours_enabled,
       extended_open_time: editing.extended_hours_enabled ? editing.extended_open_time : null,
       extended_close_time: editing.extended_hours_enabled ? editing.extended_close_time : null,
@@ -334,7 +334,7 @@ export function BayConfigTab() {
 
   const handleAddBay = (city: string) => {
     const cityBays = (bays ?? []).filter((b: any) => b.city === city);
-    const existingCurrency = cityBays[0]?.currency ?? "INR";
+    const existingCurrency = cityBays[0]?.currency?.trim() || "INR";
     setEditing({
       ...emptyForm,
       city,
@@ -389,7 +389,7 @@ export function BayConfigTab() {
                    <MapPin className="h-5 w-5" /> {city}
                    <Badge variant="secondary">{cityBays.length} bay{cityBays.length !== 1 ? "s" : ""}</Badge>
                    <Badge variant="outline">
-                     {getCurrencySymbol(cityBays[0]?.currency ?? "INR")} {cityBays[0]?.currency ?? "INR"}
+                     {getCurrencySymbol(cityBays[0]?.currency?.trim() || "INR")} {cityBays[0]?.currency?.trim() || "INR"}
                    </Badge>
                  </span>
                 <Button variant="outline" size="sm" onClick={() => handleAddBay(city)}>
@@ -547,7 +547,7 @@ export function BayConfigTab() {
               </div>
               <div>
                 <Label>Currency</Label>
-                <Select value={editing.currency} onValueChange={(v) => setEditing({ ...editing, currency: v })}>
+                <Select value={editing.currency?.trim() || "INR"} onValueChange={(v) => setEditing({ ...editing, currency: v })}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>

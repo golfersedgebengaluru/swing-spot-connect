@@ -18,7 +18,7 @@ export function useDefaultCurrency() {
       ? activeBays.find((b: any) => b.city === preferredCity)
       : activeBays[0];
 
-    const code = matchedBay?.currency ?? "INR";
+    const code = matchedBay?.currency?.trim() || "INR";
     const symbol = getCurrencySymbol(code);
 
     return { code, symbol, format: (amount: number) => formatPrice(amount, code) };
@@ -34,7 +34,7 @@ export function useCityBaysCurrency(city: string | undefined) {
   return useMemo(() => {
     if (!city) return { code: "INR", symbol: "₹", format: (amount: number) => formatPrice(amount, "INR") };
     const bay = (bays ?? []).find((b: any) => b.city === city && b.is_active);
-    const code = bay?.currency ?? "INR";
+    const code = bay?.currency?.trim() || "INR";
     const symbol = getCurrencySymbol(code);
     return { code, symbol, format: (amount: number) => formatPrice(amount, code) };
   }, [bays, city]);
