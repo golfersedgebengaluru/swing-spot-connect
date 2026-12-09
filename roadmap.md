@@ -1,5 +1,9 @@
 # Roadmap
 
+## Selected bay visibility security finding (approved 9 December)
+- [x] Limit public and ordinary-member bay reads to active locations; preserve master-admin and assigned-city-admin access to inactive locations
+- [x] Four focused policy regressions passed; live rule verified, fresh scan no longer reports the selected finding, and no other findings changed
+
 ## Chennai zero-GST reporting and exception review (approved 3 December)
 - [x] Apply historical location-based non-GST reporting and prevent GST on new Chennai documents without rewriting issued documents; migrations 0048–0050 applied
 - [x] Add read-only, exportable transaction details to customer revenue and tax warnings with authorized location scope; separate issued GST-document review

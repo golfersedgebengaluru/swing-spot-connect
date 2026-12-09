@@ -372,6 +372,13 @@
       "when": 1796799076563,
       "tag": "0052_legacy_credit_currency_assignment",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796808264158,
+      "tag": "0053_restrict_public_bays_to_active",
+      "breakpoints": true
     }
   ]
 }
