@@ -1,5 +1,10 @@
 # Roadmap
 
+## Selected shared-data access findings (approved 9 December)
+- [x] Replaced only the eleven selected unrestricted read policies with publication, active-record, catalogue or verified-member rules; preserved authorized staff reads
+- [x] Eighteen focused access tests passed; all eleven live member reads succeeded and public About, Shop and Events rendered; live policies verified and re-scan no longer reports the selected findings
+- [x] Updated only the eleven selected findings; two unrelated storage findings remain unchanged
+
 ## Selected bay visibility security finding (approved 9 December)
 - [x] Limit public and ordinary-member bay reads to active locations; preserve master-admin and assigned-city-admin access to inactive locations
 - [x] Four focused policy regressions passed; live rule verified, fresh scan no longer reports the selected finding, and no other findings changed
