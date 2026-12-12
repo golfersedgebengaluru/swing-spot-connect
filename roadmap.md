@@ -1,5 +1,12 @@
 # Roadmap
 
+## Online booking invoice audit (12 December)
+- [x] Reconciled Akira invoices 1139/1140: one online booking and payment, two disconnected manual sales
+- [x] Linked 1139 to online payment/booking, cancelled 1140, retired both unsupported manual sales; dates, amounts, tax and booking preserved
+- [x] Audited all 22 invoice-less positive sales and 23 same-day/amount groups; no speculative matching
+- [ ] Other historical repairs need original payment evidence: 21 Chennai invoice-less entries, Arya 1111/1112 and Sreekesh repeated booking revenue; issued/filed-document corrections require accountant review
+- [x] 70 focused tests passed; live staff UI shows one visit, ₹1,779.66 net spend, 1139 issued/1140 cancelled and no missing-tax warning; temporary staff role removed
+
 ## Cancellation tax cleanup (approved 12 December)
 - [ ] Audit the attached exceptions and repair proven links only
 - [ ] Preserve recorded tax for evidenced cancellations and show specific exception reasons

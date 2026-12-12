@@ -74,7 +74,9 @@ describe('recorded GST reporting database contracts', () => {
   expect(r.rows[0].period_spend).toEqual({INR:-1000}); expect(r.rows[0].lifetime_spend).toEqual({INR:0});
  });
  it('requires a filing date and reference rather than assuming filing on the fifth', async () => {
+  await db.exec('SAVEPOINT invalid_filing');
   await expect(db.exec("INSERT INTO gstr1_filing_periods(city,report_month,status) VALUES('A','2026-11-01','filed')")).rejects.toThrow('Actual filing date and reference');
+  await db.exec('ROLLBACK TO SAVEPOINT invalid_filing');
   expect((await db.query('SELECT * FROM gstr1_filing_periods')).rows).toEqual([]);
  });
  it('records the actual staff actor and locks filed confirmation', async () => {
