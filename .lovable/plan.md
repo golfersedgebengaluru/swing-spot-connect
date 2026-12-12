@@ -1,52 +1,56 @@
-# Simple age declaration and parental-consent repairs
+# Booking cancellation, customer credit and tax cleanup
 
-## Goal
-Close the existing technical gaps with one completion flow for email, Google and Apple accounts. Reuse the current parental email and approval page; do not add identity verification, document collection, new staff workflows or a new sign-in system.
+## Outcome
+Make cancelled bookings reconcile across the customer's balance, refunds, invoices, customer spending and GSTR-1. Fix the misleading tax warnings without treating cancellations as new sales or silently rewriting historical documents.
 
-This is a technical safeguard, not a claim of verified age, verified guardianship or full legal compliance.
+## 1. Audit and classify before changing records
+- Review the 10 attached Bengaluru exceptions and all other cancelled-booking exceptions using the same checks.
+- For each booking, show the original payment and invoice, cancellation date, retained charge, refund or customer credit, credit note and any later use of that credit.
+- Separate fully reversed test pairs, actual customer cancellations, missing document links, duplicate documents and incomplete refund records. Do not delete offsetting entries just because they net to zero.
+- Specifically reconcile imsu lee's ₹5,600 cancellation with the previously recorded ₹5,040 refund and ₹560 retention before proposing any adjustment.
+- Resolve Akira's ₹2,100 payment against the existing invoice/booking evidence before creating or linking another document; do not assume another payment was received.
+- Keep Olivia's valid purchase unchanged and CN/1060 removed, as instructed. Do not re-create the disputed correction.
+- Produce a proposed correction list with before/after totals; only proven link repairs proceed automatically during the approved implementation. Amount changes, uncertain payer assignments and historical document corrections require explicit approval.
 
-## Member experience
-1. **Simpler email sign-up:** keep name, mobile, email and password. Move age and terms acceptance to the shared signed-in completion step, so they can be reliably saved. Stop requiring a birth date; preserve any birth dates already recorded without adding another birth-date question.
-2. **One ordered completion flow:** retain existing Apple details and mobile checks, then show age/consent completion. Never stack dialogs. Include a sign-out option and visible retry when a save fails.
-3. **Adults:** answer “Are you 18 years or older?” and accept the current Terms and Privacy Policy. Save the declaration and acceptance together, with timestamps and the actual policy versions. Ask once, except when a policy update requires fresh acceptance.
-4. **Under-18s:** answer No, provide a parent/guardian email and request consent. Show a waiting state with resend and sign-out options. Reuse the current parent approval/decline page. Do not describe an email approval as identity verification.
-5. **Returning members:** missing age declarations or consent records trigger the same completion step on their next sign-in or restored session. Preserve existing valid approvals and original consent records. Do not silently overwrite known under-18 or pending/declined statuses through the adult option; a declared minor stays in the parent flow unless adulthood is established from an existing birth date or an authorised correction.
+## 2. Define one cancellation calculation
+- Start with the amount actually paid, including recorded GST. Customer credit is money owed to the customer, not GST-exclusive revenue.
+- Calculate the authorised cancellation charge and refundable/creditable amount once, then use that result everywhere.
+- Cash refund and reusable customer credit are alternative dispositions of the same entitlement, never two independent awards. Restore previously spent credit appropriately when a booking used split payment.
+- Keep unpaid invoice reversals distinct from paid refunds: an unpaid document must not create customer money.
+- Preserve the original recorded tax rates, amounts, billing city and signs; Chennai remains zero-GST throughout its history.
+- Pending decision: whether your full-value credit instruction before filing waives existing cancellation charges. Do not change charge policy until answered.
 
-## Repairs included
-- Save declarations and policy acceptances only after a session exists, through an authorised, atomic operation; stop the unreliable post-sign-up profile writes.
-- Rework the existing parental request to support a declared minor without requiring a birth date. Check all returned save and email outcomes before showing success.
-- Give new consent links a **48-hour lifetime**, make them single-use, invalidate older links on resend and apply a **60-second server-enforced resend cooldown**. Existing links without an expiry require a fresh request.
-- Tie approval to the current request and parent address. Handle expired, already-used, declined and failed-delivery states accurately. Keep the saved pending request recoverable if email delivery fails.
-- Protect age/parental-status fields from direct member edits. Members cannot set themselves to parent-approved, clear a pending request or bypass the consent decision with a direct request.
-- Record approval/decline with its request reference, timestamp and the notice/policy versions presented. Make repeated submissions safe and leave original consent evidence intact.
-- Reuse the existing terms-update mechanism rather than presenting a competing acceptance banner and dialog.
+## 3. Handle filing status explicitly
+- Treat the 5th of the following month as your usual filing checkpoint, not proof that a return has been filed and not a statutory deadline asserted by the app.
+- Add a simple city/month filing record with actual status, date, reference and who confirmed it. Unknown status requires staff review; never infer it from today's date or a downloaded workbook.
+- Before filing, include the original supply and the valid reversal consistently so a full cancellation nets to zero and a partial cancellation retains only the appropriate charge. Keep document numbers and audit history; do not automatically erase issued invoices.
+- After filing, preserve the filed-period documents and put authorised credit-note adjustments into the appropriate later reporting period, subject to accountant confirmation of applicable GST rules.
+- Keep customer entitlement separate from tax filing: a filed return must not by itself strand the customer's credit or refund. Filing status determines the tax-correction process, not whether money owed disappears.
+- Require accountant confirmation for treatment of retained cancellation charges, reusable advances and subsequent redemption, including any advance-tax obligations. Do not assume parking money as credit automatically eliminates every GST liability.
 
-## What gets restricted
-For signed-in members whose age/consent is incomplete, pending or declined, block member-only activity until completion: new self-service bookings, checkout creation, hours-paid bookings, coaching requests, league participation and other member write actions. Apply the rule on the server as well as the screen; public pages, consent completion, sign-out and necessary account/support access remain available.
+## 4. Correct reporting without guessing tax
+- Stop equating a cancelled invoice with missing tax information. Where an issued reversal proves the cancellation, retain the original invoice's recorded tax as historical evidence and apply the linked reversal exactly once.
+- Use the authorised refund/credit amount and recorded original tax allocation; never deduct both a ledger refund and its credit note from the same spending total.
+- Keep refundable customer credit separate from spend and earned revenue. When redeemed, settle the new invoice from the existing credit and recognise the new supply once, without counting the credit deposit as another sale.
+- Fully reversed test pairs must contribute zero spending; partially refunded bookings must retain the verified remaining amount.
+- Continue to exclude corporate-paid activity from personal spend and keep unresolved customer attribution visible.
+- Replace the generic warning with specific reasons: no invoice linked, linked invoice cancelled without a supported reversal, multiple eligible documents, inconsistent tax totals, missing credit-note link or unresolved customer identity. Show documents, amounts and the evidence needed for each repair.
 
-Do not cancel existing bookings, alter paid orders, stop payment confirmations/refunds or block authorised staff from managing existing customers and junior sessions. Guest booking remains unchanged: this change does not introduce age verification for anonymous guests or admin-created profiles that have never signed in.
+## 5. Keep member and staff work simple
+- Reuse the existing credit balance, cancellation choice, refund requests and staff finance views; no separate wallet or new membership process.
+- Show paid amount, cancellation charge, customer credit/refund amount and refund completion status clearly.
+- Staff see the same amounts plus document links and filing status. A refund request is not shown as money already returned.
+- Use one authorised, atomic cancellation operation for booking status, ledger reversal, credit-note creation and credit/refund disposition. Replays cannot award twice; failed operations leave all financial records unchanged.
 
-## Technical approach
-- Extend the existing AuthContext completion sequence and reuse current dialog, email, consent-log and parental approval patterns.
-- Keep one authoritative age/parental-consent state and one shared server eligibility rule. Store the declaration separately from protected parental approval evidence; do not treat editable auth metadata as proof of approval.
-- Use a protected declaration record with explicit states and versioned audit events. Keep existing profile DOB/parental fields compatible without leaving two independently editable sources of truth.
-- Inventory signed-in member write entry points before implementation and apply the shared rule consistently, preserving service-only payment recovery and staff-authorised operations.
-- Read status once per session and refresh after a change, without polling or per-page duplicate checks. Reset cached eligibility on sign-out/account change; a failed status lookup must not grant access.
-- Use migrations and existing test infrastructure; no new paid provider or AI calls. Normal database and parental-email usage still applies.
-- Deploy compatible server changes and publish the matching frontend together; do not enable an enforcement rule while the published frontend cannot complete it.
+## Verification and rollout
+- Test full refund, full credit, partial refund with retention, split-credit payments, unpaid cancellations, credit redemption, repeated requests, simultaneous requests, and transaction rollback.
+- Test original and reversal in the same month and different months; filed, unfiled and unknown periods; Bengaluru tax and Chennai zero tax; exact cancellation pairs from the attachment.
+- Reconcile gross payments, customer balances, GST, net spending and revenue separately before and after the repairs.
+- Exercise member cancellation and staff refund/credit workflows end-to-end with test accounts. Confirm the customer's balance reads back correctly and no real refund is claimed without evidence.
+- Run the relevant existing tests. Release compatible payment-handling changes and the matching site together.
 
-## Verification
-- Tests for exactly age 18 being adult, No entering the parent flow, all three sign-in methods reaching completion, and known minors not bypassing a pending/declined decision.
-- Tests for atomic saves, denied direct status edits, self-approval attempts, unauthorised lookup attempts, policy-version recording and missing-status failures.
-- Tests for 48-hour expiry, single use, request replacement, 60-second resend limits, email failure and repeated approval submissions.
-- Test the shared eligibility rule at member write entry points, plus staff operations and already-paid payment recovery remaining unaffected.
-- Exercise adult completion and minor request → email delivery → parent approval → allowed member action end-to-end using test accounts. Verify a blocked action before approval, mobile/Apple completion ordering and mobile/desktop layouts. Report any delivery limitation rather than claiming an unverified pass.
+## Low technical debt and cost
+Reuse the existing ledgers and reporting projection, use batch exception reads rather than per-customer requests, and add only the minimal filing-status record and shared cancellation logic. No AI processing, new payment provider or recurring audit polling.
 
-## Unchanged / out of scope
-- No identity documents, DigiLocker, guardian identity checks or in-person verification.
-- No changes to historical bookings, invoices, GST, customer balances, payment routing, membership recognition or staff-created customer identities.
-- No automatic consent granted from Google sign-in, a missing birth date or a previously unchecked checkbox.
-- No legal-compliance certification, separate privacy programme or changes to the wording of legal policies without approved content.
-
-## Approval outcome
-Implement the above technical repairs as one focused change, with regression tests and a coordinated release. No application or database changes have been made for this plan.
+## Approval boundary
+This is a plan only: no application code or financial records are changed. Implementation depends on plan approval, the cancellation-charge answer and accountant guidance where tax treatment is not established.
