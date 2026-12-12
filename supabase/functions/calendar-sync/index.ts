@@ -1444,7 +1444,7 @@ Deno.serve(async (req) => {
         try {
           const notifyAdminIds = await getAdminAndSiteAdminIds(adminClient, city);
           await notifyAdminsInApp(adminClient, notifyAdminIds, "📅 New Guest Booking", `Guest ${guest_name} booked ${bay_name || city} on ${formatDateTime(start_time, calTzNotify)}.`);
-          await notifyAdmins(adminClient, notifyAdminIds, "admin_new_booking", "📅 New Guest Booking", {
+          await notifyAdmins(adminClient, notifyAdminIds, "admin_new_booking", `📅 New Guest Booking — ${city}`, {
             member_name: guest_name,
             city,
             bay: bay_name || city,
