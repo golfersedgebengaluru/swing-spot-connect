@@ -407,6 +407,13 @@
       "when": 1797076303755,
       "tag": "0057_league_non_member_billing_attribution",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797077949818,
+      "tag": "0058_named_non_member_sales_attribution",
+      "breakpoints": true
     }
   ]
 }

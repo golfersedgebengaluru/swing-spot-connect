@@ -35,4 +35,4 @@
 - Each city has one gateway flagged for new online checkouts and at most one flagged admins-only, which takes only the city admins' own checkouts (both database-enforced: on, with keys; admin status is checked server-side); every checkout records its gateway, and verification, finalization and refunds use that recorded gateway regardless of later switches, so switching never strands in-flight or past payments. Leagues and quick competitions resolve Razorpay directly.
 - Email sign-up sends the mobile number in auth metadata and the new-user trigger saves it, because before email confirmation the browser has no session to write the profile.
 
-- League billing attribution uses exact registration/source links and issued billed-to identities, never managed-team creators; named non-member sales stay outside personal spend without rewriting documents.
+- Billing attribution uses explicit customer/source links, never admin creators; named non-member sales and walk-ins stay outside personal spend, with conflicts flagged and documents preserved.

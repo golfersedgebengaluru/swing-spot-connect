@@ -1,5 +1,11 @@
 # Roadmap
 
+## Named sales and booking attribution (approved 12 December)
+- [x] Repaired Rahul /1001, Lipika /1011 and Ashwin /1120 using unique verified contact and booking evidence; live invoice, booking and revenue links match existing profiles; financial values unchanged
+- [x] Kept Jitendra /1246 and Safil /1310 as named non-member merchandise sales; shared reporting supports named casual walk-ins without invented accounts
+- [x] Extended shared read-only reporting, preserved genuine identity/tax exceptions; 73 focused tests passed; live staff dialog, named rows, CSV export and 390px layout verified
+- [ ] Publish updated labels when owner requests; shared reporting and customer repairs are already active
+
 ## League billing attribution (approved 12 December)
 - [x] Audited invoice 1472 and all 21 league sales using explicit registration/source links
 - [x] Separated 14 named non-member sales (₹64,000 gross) from missing customer links; 7 member-linked sales retained; no documents, amounts, tax, dates or balances changed

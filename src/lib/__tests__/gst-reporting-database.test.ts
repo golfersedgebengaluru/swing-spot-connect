@@ -29,7 +29,7 @@ beforeAll(async () => {
  INSERT INTO gst_profiles VALUES('Chennai',false),('A',true),('B',true);
  CREATE TABLE memberships(id uuid,user_id uuid,city text,label text,product_id uuid,revenue_transaction_id uuid,refund_transaction_id uuid,invoice_line_item_id uuid,sold_on date,amount numeric,taxable_amount numeric,gst_amount numeric,starts_on date,ends_on date,status text,cancelled_on date,refund_amount numeric);
  CREATE TABLE coaching_sessions(invoice_id uuid,corporate_account_id uuid);
- GRANT SELECT ON revenue_transactions,invoices,user_roles,site_admin_cities,gst_profiles,memberships,bays TO authenticated;
+ GRANT SELECT ON revenue_transactions,invoices,user_roles,site_admin_cities,gst_profiles,memberships,bays,profiles,bookings,hours_transactions TO authenticated;
  ALTER TABLE revenue_transactions ENABLE ROW LEVEL SECURITY;
  CREATE POLICY scoped ON revenue_transactions FOR SELECT TO authenticated USING(has_city_access(auth.uid(),city));
  ALTER TABLE invoices ENABLE ROW LEVEL SECURITY; CREATE POLICY scoped ON invoices FOR SELECT TO authenticated USING(has_city_access(auth.uid(),city));
@@ -41,6 +41,7 @@ beforeAll(async () => {
  SET request.user_id='${admin}';`);
  for (const name of ['0005_customer_reporting_read_only','0006_customer_reporting_boundary_guards','0007_customer_reporting_corporate_invoice_links','0008_dashboard_customer_attention','0009_customer_report_sorting','0010_customer_total_visits_and_invoice_evidence','0011_customer_report_date_and_display_alignment','0037_read_only_gst_exclusive_reporting','0038_exclude_hours_usage_from_tax_exceptions','0048_location_non_gst_reporting','0049_customer_report_exception_details','0050_customer_exception_date_scope','0055_cancellation_tax_evidence_and_filing_status']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
  await db.exec(readFileSync('src/test/reports/league-billing-attribution.sql','utf8'));
+ await db.exec(readFileSync('drizzle/migrations/0058_named_non_member_sales_attribution.sql','utf8'));
 },30000);
 beforeEach(async () => { await db.exec('BEGIN'); });
 afterEach(async () => { await db.exec('ROLLBACK'); });
@@ -225,5 +226,42 @@ describe('league billing attribution', () => {
  });
  it('inherits non-member attribution for a signed refund exactly once',async()=>{
   await leagueSale();await addRefund(-1180);const r=await report();expect(r.non_member_billing_count).toBe(2);expect(r.non_member_billing.map(row=>Number(row.amount)).sort((a,b)=>a-b)).toEqual([-1180,1180]);expect(r.rows[0].lifetime_spend).toEqual({});
+ });
+});
+
+describe('named non-member sales and casual walk-ins', () => {
+ async function namedSale(name='Jitendra',type='purchase') {
+  await db.exec(`UPDATE revenue_transactions SET user_id=NULL,transaction_type='${type}'; UPDATE invoices SET customer_user_id=NULL,customer_name='${name}'`);
+ }
+ it('keeps Jitendra merchandise by name without member spend or a missing-customer warning',async()=>{
+  await namedSale(); const r=await report(); expect(r.unlinked_revenue).toBe(0);expect(r.non_member_billing_count).toBe(1);
+  expect(r.non_member_billing[0]).toMatchObject({customer:'Jitendra',amount:1180,billing_context:'sale'});expect(r.rows[0].lifetime_spend).toEqual({});expect(r.missing_tax_data).toBe(0);
+ });
+ it('keeps Safil as a named merchandise customer without inventing an account',async()=>{
+  await namedSale('Safil'); const r=await report();expect(r.non_member_billing[0]).toMatchObject({customer:'Safil',billing_context:'sale'});expect(r.unlinked_revenue).toBe(0);expect(r.rows).toHaveLength(1);
+ });
+ it('accepts a named casual manual booking without an attributable member',async()=>{
+  await namedSale('Casual visitor','booking');const r=await report();expect(r.non_member_billing[0]).toMatchObject({customer:'Casual visitor',billing_context:'walk_in'});expect(r.unlinked_revenue).toBe(0);expect(r.rows[0].lifetime_spend).toEqual({});
+ });
+ it('uses an explicit member link before a billed-to name',async()=>{
+  await namedSale();await db.exec(`UPDATE invoices SET customer_user_id='${member}'`);const r=await report();expect(r.non_member_billing_count).toBe(0);expect(r.rows[0].lifetime_spend).toEqual({INR:1000});
+ });
+ it('does not hide conflicting member identities behind a non-member name',async()=>{
+  await namedSale();await db.exec(`INSERT INTO profiles(id,user_id,display_name,preferred_city) VALUES('${other}',NULL,'Other','A'); UPDATE revenue_transactions SET user_id='${other}'; UPDATE invoices SET customer_user_id='${member}'`);const r=await report();expect(r.non_member_billing_count).toBe(0);expect(r.unlinked_revenue).toBe(1);expect(r.exception_details[0].reasons).toContain('Customer link unresolved');
+ });
+ it('keeps unnamed sales unresolved',async()=>{
+  await namedSale();await db.exec('UPDATE invoices SET customer_name=NULL');const r=await report();expect(r.non_member_billing_count).toBe(0);expect(r.unlinked_revenue).toBe(1);
+ });
+ it('retains missing-tax review for named walk-ins without a document',async()=>{
+  await namedSale('Visitor','guest_booking');await db.exec("DELETE FROM invoices; UPDATE revenue_transactions SET guest_name='Visitor'");const r=await report();expect(r.non_member_billing_count).toBe(1);expect(r.unlinked_revenue).toBe(0);expect(r.missing_tax_data).toBe(1);expect(r.exception_details[0]).toMatchObject({customer:'Visitor',reasons:['No invoice linked to payment']});
+ });
+ it('inherits the named sale for its signed refund without member spend',async()=>{
+  await namedSale();await addRefund(-1180);await db.exec('UPDATE revenue_transactions SET user_id=NULL');const r=await report();expect(r.non_member_billing_count).toBe(2);expect(r.non_member_billing.map(x=>x.amount).sort((a,b)=>a-b)).toEqual([-1180,1180]);expect(r.rows[0].lifetime_spend).toEqual({});
+ });
+ it('applies selected city and date bounds to named sales',async()=>{
+  await namedSale();expect((await report("_city=>'B',_as_of=>'2026-11-29Z'")).non_member_billing_count).toBe(0);expect((await report("_city=>'A',_from=>'2026-11-02',_as_of=>'2026-11-29Z'")).non_member_billing_count).toBe(0);
+ });
+ it('denies ordinary-member access to the named-sales projection',async()=>{
+  await namedSale();await db.exec(`SET request.user_id='${member}'; SET ROLE authenticated`);expect((await db.query('SELECT * FROM admin_named_sales_billing_rows')).rows).toEqual([]);
  });
 });

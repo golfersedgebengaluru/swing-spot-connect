@@ -25,7 +25,12 @@ export type CustomerReportException = {
   date: string | null; amount: number; currency: string | null; description: string | null;
   reasons: string[]; documents: { id: string; number: string; status: string; type: string }[];
   team_name?: string | null; registration_id?: string | null;
+  billing_context?: "team" | "walk_in" | "sale" | null;
 };
+export function nonMemberBillingLabel(row: CustomerReportException): string {
+  if (row.billing_context === "team" || row.team_name) return "Team · Non-member";
+  return row.billing_context === "walk_in" ? "Walk-in · Non-member" : "Non-member sale";
+}
 export type GstDocumentReview = {
   id: string; number: string; type: string; city: string; date: string;
   customer: string | null; total: number; recorded_gst: number;

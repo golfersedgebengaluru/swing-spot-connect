@@ -2,9 +2,9 @@ import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { customerExceptionsFor, csvCell, type CustomerReport, type CustomerReviewMode } from "@/lib/customer-report";
+import { customerExceptionsFor, csvCell, nonMemberBillingLabel, type CustomerReport, type CustomerReviewMode } from "@/lib/customer-report";
 
-const titles = { revenue: "Revenue exceptions", tax: "Excluded spend entries", documents: "GST documents requiring review", "non-member": "Team · Non-member billing" };
+const titles = { revenue: "Revenue exceptions", tax: "Excluded spend entries", documents: "GST documents requiring review", "non-member": "Non-member billing" };
 
 export function CustomerReportReview({ report, mode, onClose }: {
   report?: CustomerReport; mode: CustomerReviewMode | null; onClose: () => void;
@@ -15,7 +15,7 @@ export function CustomerReportReview({ report, mode, onClose }: {
   const exportRows = () => {
     const rows = mode === "documents"
       ? [["Document", "Customer", "City", "Date", "Total", "Recorded GST", "Reason"], ...documents.map(r => [r.number, r.customer, r.city, r.date, r.total, r.recorded_gst, "GST recorded at a non-GST billing location; accountant review required"])]
-      : [["Transaction ID", "Billed to", "Team", "Registration ID", "City", "Business date", "Signed amount", "Currency", "Description", "Documents", "Reasons"], ...exceptions.map(r => [r.id, r.customer, r.team_name, r.registration_id, r.city, r.date, r.amount, r.currency, r.description, r.documents.map(d => `${d.number} (${d.status})`).join("; "), r.reasons.join("; ")])];
+      : [["Transaction ID", "Billed to", "Team", "Registration ID", "City", "Business date", "Signed amount", "Currency", "Description", "Documents", "Billing type", "Reasons"], ...exceptions.map(r => [r.id, r.customer, r.team_name, r.registration_id, r.city, r.date, r.amount, r.currency, r.description, r.documents.map(d => `${d.number} (${d.status})`).join("; "), mode === "non-member" ? nonMemberBillingLabel(r) : "", r.reasons.join("; ")])];
     const url = URL.createObjectURL(new Blob(["\uFEFF" + rows.map(row => row.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = `customer-${mode}-review.csv`; link.click(); URL.revokeObjectURL(url);
   };
@@ -36,7 +36,7 @@ export function CustomerReportReview({ report, mode, onClose }: {
           <TableHeader><TableRow><TableHead>Customer</TableHead><TableHead>City / date</TableHead><TableHead>{mode === "documents" ? "Document" : "Transaction / documents"}</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>{mode === "documents" ? "Recorded GST" : "Reason"}</TableHead></TableRow></TableHeader>
           <TableBody>
             {exceptions.map(row => <TableRow key={row.id}>
-              <TableCell className="min-w-36">{row.customer || "Unresolved customer"}{row.team_name && <div className="mt-1 text-xs text-muted-foreground">{row.team_name}<div>Team · Non-member</div></div>}</TableCell>
+              <TableCell className="min-w-36">{row.customer || "Unresolved customer"}{row.team_name && <div className="mt-1 text-xs text-muted-foreground">{row.team_name}</div>}{mode === "non-member" && <div className="mt-1 text-xs text-muted-foreground">{nonMemberBillingLabel(row)}</div>}</TableCell>
               <TableCell className="whitespace-nowrap">{row.city}<div className="text-xs text-muted-foreground">{row.date || "Date missing"}</div></TableCell>
               <TableCell className="min-w-60"><div>{row.description || "—"}</div><div className="mt-1 break-all text-xs text-muted-foreground">{row.id}</div><div className="mt-1 text-xs">{row.documents.map(d => `${d.number} (${d.status})`).join(" · ") || "No linked document"}</div></TableCell>
               <TableCell className="whitespace-nowrap text-right">{row.currency || "Unknown"} {Number(row.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</TableCell>
