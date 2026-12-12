@@ -35,5 +35,5 @@
 - Each city has one gateway flagged for new online checkouts and at most one flagged admins-only, which takes only the city admins' own checkouts (both database-enforced: on, with keys; admin status is checked server-side); every checkout records its gateway, and verification, finalization and refunds use that recorded gateway regardless of later switches, so switching never strands in-flight or past payments. Leagues and quick competitions resolve Razorpay directly.
 - Email sign-up sends the mobile number in auth metadata and the new-user trigger saves it, because before email confirmation the browser has no session to write the profile.
 
-- Billing attribution uses explicit customer/source links, never admin creators; named non-member sales and walk-ins stay outside personal spend, with conflicts flagged and documents preserved.
+- Billing attribution uses explicit customer/source links, never admin creators; unnamed corporate revenue uses explicit company billing evidence without member assignment; named non-member sales stay outside personal spend, with conflicts flagged and documents preserved.
 - Approved non-GST document corrections retain protected before-values separately from read-only reporting, and document/line writes reject nonzero GST so corrections cannot recur.

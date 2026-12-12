@@ -1,5 +1,10 @@
 # Roadmap
 
+## Unnamed corporate billing (12 December)
+- [x] Name unnamed corporate revenue using explicit corporate billing evidence; preserve individual names, identities and financial values
+- [x] Verified Aspirational invoices 1135 (₹9,900) and 1510 (₹2,100): corporate names on revenue, no member assignment, financial values unchanged; 8 database tests passed
+- [ ] Staff-screen verification blocked: requester session has no admin role; direct live database read verified the two names
+
 ## Chennai historical zero-GST correction (approved 12 December)
 - [x] Corrected Chennai document/header and line GST; retained before-value audit for 286 documents (278 invoices including cancelled documents, 8 credit notes); totals, dates, payments and refund links unchanged
 - [x] Prevent GST on future non-registered-city invoice/credit-note writes and line edits; protected city-scoped staff audit with cached actor checks

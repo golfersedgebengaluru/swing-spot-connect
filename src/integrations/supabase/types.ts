@@ -7964,6 +7964,15 @@ export type Database = {
         }
         Returns: Json
       }
+      resolve_corporate_revenue_name: {
+        Args: {
+          _booking: string
+          _city: string
+          _original: string
+          _revenue: string
+        }
+        Returns: string
+      }
       resolve_product_for_revenue: {
         Args: {
           p_booking_id: string
