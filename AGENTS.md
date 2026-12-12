@@ -36,3 +36,4 @@
 - Email sign-up sends the mobile number in auth metadata and the new-user trigger saves it, because before email confirmation the browser has no session to write the profile.
 
 - Billing attribution uses explicit customer/source links, never admin creators; named non-member sales and walk-ins stay outside personal spend, with conflicts flagged and documents preserved.
+- Approved non-GST document corrections retain protected before-values separately from read-only reporting, and document/line writes reject nonzero GST so corrections cannot recur.

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Chennai historical zero-GST correction (approved 12 December)
+- [x] Corrected Chennai document/header and line GST; retained before-value audit for 286 documents (278 invoices including cancelled documents, 8 credit notes); totals, dates, payments and refund links unchanged
+- [x] Prevent GST on future non-registered-city invoice/credit-note writes and line edits; protected city-scoped staff audit with cached actor checks
+- [x] 72 focused tests passed; live Chennai staff report confirms zero missing tax and zero GST-document reviews; temporary admin access removed
+
 ## Named sales and booking attribution (approved 12 December)
 - [x] Repaired Rahul /1001, Lipika /1011 and Ashwin /1120 using unique verified contact and booking evidence; live invoice, booking and revenue links match existing profiles; financial values unchanged
 - [x] Kept Jitendra /1246 and Safil /1310 as named non-member merchandise sales; shared reporting supports named casual walk-ins without invented accounts
@@ -43,7 +48,7 @@
 - [x] Audit excluded sales, refunds, reversals and explicit payer links; repaired four proven credit-note receipt links only, kept signed reversals and uncertain attribution unchanged
 - [x] 1,293 tests passed; staff browser verified all three review windows, detail CSV download and Chennai zero missing-tax exclusions; build OK
 - [ ] 42 Chennai revenue entries need reliable payer evidence before customer assignment (includes historical test and corporate-looking records); no name/contact guessing
-- [ ] Historical issued-document corrections await accountant guidance and owner approval
+- [x] Owner approved Chennai zero-GST document correction on 12 December; applied with protected before-value audit and financial invariants verified
 - [ ] Publish updated warning buttons when owner requests; shared reporting rule is already active
 
 ## Training booking links on first opening (approved 3 December)

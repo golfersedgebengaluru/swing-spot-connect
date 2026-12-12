@@ -1,0 +1,1 @@
+ALTER POLICY "Staff read city tax corrections" ON public.invoice_tax_corrections USING (((SELECT public.has_role((SELECT auth.uid()),'admin')) OR (SELECT public.has_role((SELECT auth.uid()),'site_admin'))) AND public.has_city_access((SELECT auth.uid()),city));

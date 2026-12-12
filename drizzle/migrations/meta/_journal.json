@@ -414,6 +414,20 @@
       "when": 1797077949818,
       "tag": "0058_named_non_member_sales_attribution",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797079824042,
+      "tag": "0059_audited_non_gst_document_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797079881634,
+      "tag": "0060_cache_tax_correction_actor_checks",
+      "breakpoints": true
     }
   ]
 }

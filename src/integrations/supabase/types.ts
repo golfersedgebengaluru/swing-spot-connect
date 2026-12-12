@@ -2593,6 +2593,42 @@ export type Database = {
         }
         Relationships: []
       }
+      invoice_tax_corrections: {
+        Row: {
+          before_document: NonNullable<Json>
+          before_lines: NonNullable<Json>
+          city: string
+          created_at: string
+          invoice_id: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          before_document: NonNullable<Json>
+          before_lines: NonNullable<Json>
+          city: string
+          created_at?: string
+          invoice_id: string
+          reason: string
+        }
+        Update: {
+          before_document?: NonNullable<Json>
+          before_lines?: NonNullable<Json>
+          city?: string
+          created_at?: string
+          invoice_id?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_tax_corrections_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: true
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoices: {
         Row: {
           amount_paid: number
