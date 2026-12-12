@@ -400,6 +400,13 @@
       "when": 1797058640154,
       "tag": "0056_equal_cancellation_charge_for_credit_and_refund",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797076303755,
+      "tag": "0057_league_non_member_billing_attribution",
+      "breakpoints": true
     }
   ]
 }

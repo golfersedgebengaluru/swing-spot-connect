@@ -17,19 +17,22 @@ export type CustomerReport = {
   unlinked_revenue: number; missing_revenue_date: number;
   missing_tax_data?: number; spend_tax_basis?: "exclusive";
   exception_details?: CustomerReportException[]; exception_detail_total?: number;
+  non_member_billing?: CustomerReportException[]; non_member_billing_count?: number;
   gst_document_reviews?: GstDocumentReview[]; gst_document_review_count?: number;
 };
 export type CustomerReportException = {
   id: string; profile_id: string | null; customer: string | null; city: string;
   date: string | null; amount: number; currency: string | null; description: string | null;
   reasons: string[]; documents: { id: string; number: string; status: string; type: string }[];
+  team_name?: string | null; registration_id?: string | null;
 };
 export type GstDocumentReview = {
   id: string; number: string; type: string; city: string; date: string;
   customer: string | null; total: number; recorded_gst: number;
 };
-export type CustomerReviewMode = "revenue" | "tax" | "documents";
+export type CustomerReviewMode = "revenue" | "tax" | "documents" | "non-member";
 export function customerExceptionsFor(report: CustomerReport, mode: Exclude<CustomerReviewMode, "documents">) {
+  if (mode === "non-member") return report.non_member_billing ?? [];
   return (report.exception_details ?? []).filter(row => row.reasons.some(reason => mode === "tax"
     ? reason !== "Customer link unresolved" && reason !== "Business revenue date missing"
     : reason === "Customer link unresolved" || reason === "Business revenue date missing"));

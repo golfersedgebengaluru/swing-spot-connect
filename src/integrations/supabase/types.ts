@@ -2737,6 +2737,13 @@ export type Database = {
             foreignKeyName: "invoices_revenue_transaction_id_fkey"
             columns: ["revenue_transaction_id"]
             isOneToOne: false
+            referencedRelation: "admin_league_billing_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_revenue_transaction_id_fkey"
+            columns: ["revenue_transaction_id"]
+            isOneToOne: false
             referencedRelation: "admin_revenue_tax_rows"
             referencedColumns: ["id"]
           },
@@ -4145,6 +4152,13 @@ export type Database = {
             foreignKeyName: "legacy_league_team_invites_team_registration_id_fkey"
             columns: ["team_registration_id"]
             isOneToOne: false
+            referencedRelation: "admin_league_billing_rows"
+            referencedColumns: ["registration_id"]
+          },
+          {
+            foreignKeyName: "legacy_league_team_invites_team_registration_id_fkey"
+            columns: ["team_registration_id"]
+            isOneToOne: false
             referencedRelation: "legacy_league_team_registrations"
             referencedColumns: ["id"]
           },
@@ -4201,6 +4215,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "leagues"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "legacy_league_team_members_team_registration_id_fkey"
+            columns: ["team_registration_id"]
+            isOneToOne: false
+            referencedRelation: "admin_league_billing_rows"
+            referencedColumns: ["registration_id"]
           },
           {
             foreignKeyName: "legacy_league_team_members_team_registration_id_fkey"
@@ -4760,6 +4781,13 @@ export type Database = {
             foreignKeyName: "memberships_refund_transaction_id_fkey"
             columns: ["refund_transaction_id"]
             isOneToOne: false
+            referencedRelation: "admin_league_billing_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_refund_transaction_id_fkey"
+            columns: ["refund_transaction_id"]
+            isOneToOne: false
             referencedRelation: "admin_revenue_tax_rows"
             referencedColumns: ["id"]
           },
@@ -4768,6 +4796,13 @@ export type Database = {
             columns: ["refund_transaction_id"]
             isOneToOne: false
             referencedRelation: "revenue_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_revenue_transaction_id_fkey"
+            columns: ["revenue_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "admin_league_billing_rows"
             referencedColumns: ["id"]
           },
           {
@@ -6326,6 +6361,13 @@ export type Database = {
             foreignKeyName: "revenue_transactions_original_transaction_id_fkey"
             columns: ["original_transaction_id"]
             isOneToOne: false
+            referencedRelation: "admin_league_billing_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "revenue_transactions_original_transaction_id_fkey"
+            columns: ["original_transaction_id"]
+            isOneToOne: false
             referencedRelation: "admin_revenue_tax_rows"
             referencedColumns: ["id"]
           },
@@ -6645,6 +6687,19 @@ export type Database = {
       }
     }
     Views: {
+      admin_league_billing_rows: {
+        Row: {
+          billing_kind: string | null
+          billing_name: string | null
+          created_by: string | null
+          id: string | null
+          payer_profile_id: string | null
+          registration_id: string | null
+          team_name: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       admin_membership_tax_terms: {
         Row: {
           amount: number | null
@@ -6723,6 +6778,13 @@ export type Database = {
             foreignKeyName: "memberships_refund_transaction_id_fkey"
             columns: ["refund_transaction_id"]
             isOneToOne: false
+            referencedRelation: "admin_league_billing_rows"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_refund_transaction_id_fkey"
+            columns: ["refund_transaction_id"]
+            isOneToOne: false
             referencedRelation: "admin_revenue_tax_rows"
             referencedColumns: ["id"]
           },
@@ -6731,6 +6793,13 @@ export type Database = {
             columns: ["refund_transaction_id"]
             isOneToOne: false
             referencedRelation: "revenue_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_revenue_transaction_id_fkey"
+            columns: ["revenue_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "admin_league_billing_rows"
             referencedColumns: ["id"]
           },
           {
@@ -6794,6 +6863,13 @@ export type Database = {
             columns: ["hours_transaction_id"]
             isOneToOne: false
             referencedRelation: "hours_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "revenue_transactions_original_transaction_id_fkey"
+            columns: ["original_transaction_id"]
+            isOneToOne: false
+            referencedRelation: "admin_league_billing_rows"
             referencedColumns: ["id"]
           },
           {

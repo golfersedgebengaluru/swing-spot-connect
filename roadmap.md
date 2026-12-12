@@ -1,5 +1,13 @@
 # Roadmap
 
+## League billing attribution (approved 12 December)
+- [x] Audited invoice 1472 and all 21 league sales using explicit registration/source links
+- [x] Separated 14 named non-member sales (₹64,000 gross) from missing customer links; 7 member-linked sales retained; no documents, amounts, tax, dates or balances changed
+- [x] Invoice 1472 retains Sharat Kumar Rao J as billed-to with Fairway Falcons as team; admin creators excluded from payer evidence
+- [x] Shared read-only attribution applies to future exact-linked league entries and signed refunds; genuinely unknown or conflicting payers stay unresolved
+- [x] 55 focused tests passed; live staff report, invoice 1472 details, CSV export and 390px dialog verified; temporary role removed
+- [ ] Publish matching frontend when owner requests; database reporting change is active
+
 ## Online booking invoice audit (12 December)
 - [x] Reconciled Akira invoices 1139/1140: one online booking and payment, two disconnected manual sales
 - [x] Linked 1139 to online payment/booking, cancelled 1140, retired both unsupported manual sales; dates, amounts, tax and booking preserved

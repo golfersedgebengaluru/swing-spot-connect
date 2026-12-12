@@ -21,6 +21,8 @@ beforeAll(async () => {
  CREATE TABLE bookings(id uuid PRIMARY KEY,user_id uuid,parent_booking_id uuid,start_time timestamptz,status text,billing_status text,invoice_id uuid,city text,corporate_account_id uuid);
  CREATE TABLE hours_transactions(user_id uuid,booking_id uuid,id uuid); CREATE TABLE member_hours(id uuid,user_id uuid,hours_purchased numeric,hours_used numeric);
  CREATE TABLE revenue_transactions(id uuid,user_id uuid,booking_id uuid,original_transaction_id uuid,status text,city text,revenue_date date,amount numeric,currency text,gateway_order_ref text,metadata jsonb,hours_transaction_id uuid,transaction_type text,description text);
+ ALTER TABLE revenue_transactions ADD COLUMN source_ref text, ADD COLUMN guest_name text;
+ CREATE TABLE legacy_league_team_registrations(id uuid,league_id uuid,team_name text,created_by_admin boolean,created_by_admin_user_id uuid);
  CREATE TABLE pending_bookings(booking_id uuid,status text); CREATE TABLE pending_guest_bookings(razorpay_order_id text,status text,city text,start_time timestamptz,guest_email text,guest_phone text);
  CREATE TABLE invoices(id uuid,revenue_transaction_id uuid,invoice_type text,customer_user_id uuid,status text,amount_paid numeric,city text,total numeric,cgst_total numeric,sgst_total numeric,igst_total numeric,invoice_number text DEFAULT 'TEST',invoice_date date DEFAULT '2026-11-01',customer_name text,business_gstin text,credit_note_for uuid);
  CREATE TABLE gst_profiles(city text,is_gst_registered boolean);
@@ -38,12 +40,13 @@ beforeAll(async () => {
  INSERT INTO invoices VALUES('${sale}','${sale}','invoice','${member}','issued',1180,'A',1180,90,90,0);
  SET request.user_id='${admin}';`);
  for (const name of ['0005_customer_reporting_read_only','0006_customer_reporting_boundary_guards','0007_customer_reporting_corporate_invoice_links','0008_dashboard_customer_attention','0009_customer_report_sorting','0010_customer_total_visits_and_invoice_evidence','0011_customer_report_date_and_display_alignment','0037_read_only_gst_exclusive_reporting','0038_exclude_hours_usage_from_tax_exceptions','0048_location_non_gst_reporting','0049_customer_report_exception_details','0050_customer_exception_date_scope','0055_cancellation_tax_evidence_and_filing_status']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
+ await db.exec(readFileSync('src/test/reports/league-billing-attribution.sql','utf8'));
 },30000);
 beforeEach(async () => { await db.exec('BEGIN'); });
 afterEach(async () => { await db.exec('ROLLBACK'); });
 afterAll(async () => { await db?.close(); });
 async function report(args = `_city=>'A',_profile_id=>'${customer}',_as_of=>'2026-11-29Z'`) {
- const result = await db.query<{r:{rows:Array<{id:string;period_spend:Record<string,number>;lifetime_spend:Record<string,number>;period_missing_tax:number;lifetime_missing_tax:number}>;missing_tax_data:number;spend_tax_basis:string;exception_details:Array<{id:string;reasons:string[];amount:number;documents:Array<{number:string}>}>;gst_document_review_count:number;gst_document_reviews:Array<{id:string;recorded_gst:number}>}}>(`SELECT customer_report(${args}) r`); return result.rows[0].r;
+ const result = await db.query<{r:{rows:Array<{id:string;period_spend:Record<string,number>;lifetime_spend:Record<string,number>;period_missing_tax:number;lifetime_missing_tax:number}>;missing_tax_data:number;spend_tax_basis:string;exception_details:Array<{id:string;reasons:string[];amount:number;documents:Array<{number:string}>}>;gst_document_review_count:number;gst_document_reviews:Array<{id:string;recorded_gst:number}>;unlinked_revenue:number;non_member_billing_count:number;non_member_billing:Array<{customer:string;team_name:string;amount:number}>}}>(`SELECT customer_report(${args}) r`); return result.rows[0].r;
 }
 async function tax(id = sale) { return (await db.query<{amount:string;net_amount:string|null;tax_source:string}>(`SELECT amount,net_amount,tax_source FROM admin_revenue_tax_rows WHERE id='${id}'`)).rows[0]; }
 async function addRefund(amount=-590) { await db.exec(`INSERT INTO revenue_transactions(id,user_id,original_transaction_id,status,city,revenue_date,amount,currency,transaction_type) VALUES('${refund}','${member}','${sale}','confirmed','A','2026-11-02',${amount},'INR','refund')`); }
@@ -186,5 +189,41 @@ describe('confirmed historical non-GST billing location', () => {
  it('does not expose cross-city review details to a site admin', async () => {
   await chennai(); await db.exec(`INSERT INTO user_roles VALUES('${other}','site_admin'); INSERT INTO site_admin_cities VALUES('${other}','B'); SET request.user_id='${other}'`);
   const r=await report(`_city=>'B',_as_of=>'2026-11-29Z'`); expect(r.exception_details).toEqual([]); expect(r.gst_document_reviews).toEqual([]);
+ });
+});
+
+async function leagueSale(payer: string | null = null, creatorOnly = false) {
+ await db.exec(`INSERT INTO legacy_league_team_registrations VALUES('${other}','${refund}','Team Alpha',true,'${admin}');
+ UPDATE revenue_transactions SET transaction_type='league_registration',source_ref='league_reg:${other}',metadata=jsonb_build_object('registration_id','${other}','league_id','${refund}','team_name','Team Alpha'),user_id=${creatorOnly ? `'${admin}'` : payer ? `'${payer}'` : 'NULL'} WHERE id='${sale}';
+ UPDATE invoices SET customer_name='Sharat Kumar Rao J',customer_user_id=${payer ? `'${payer}'` : 'NULL'} WHERE id='${sale}';`);
+}
+describe('league billing attribution', () => {
+ it('keeps a named non-member invoice on its team, outside individual spend and unresolved links',async()=>{
+  await leagueSale(); const r=await report(); expect(r.unlinked_revenue).toBe(0);expect(r.non_member_billing_count).toBe(1);
+  expect(r.non_member_billing[0]).toMatchObject({customer:'Sharat Kumar Rao J',team_name:'Team Alpha',amount:1180}); expect(r.rows[0].lifetime_spend).toEqual({});expect(r.missing_tax_data).toBe(0);
+ });
+ it('does not attribute managed-team revenue to its admin creator',async()=>{
+  await leagueSale(null,true);const r=await report();expect(r.non_member_billing_count).toBe(1);expect(r.unlinked_revenue).toBe(0);expect(r.rows[0].lifetime_spend).toEqual({});
+ });
+ it('preserves a proven member payer and its GST-exclusive spend',async()=>{
+  await leagueSale(member);const r=await report();expect(r.non_member_billing_count).toBe(0);expect(r.rows[0].lifetime_spend).toEqual({INR:1000});
+ });
+ it('does not guess a payer merely because a team is known',async()=>{
+  await leagueSale();await db.exec('UPDATE invoices SET customer_name=NULL');const r=await report();expect(r.non_member_billing_count).toBe(0);expect(r.unlinked_revenue).toBe(1);expect(r.exception_details[0].reasons).toContain('Customer link unresolved');
+ });
+ it('keeps inconsistent registration references unresolved',async()=>{
+  await leagueSale();await db.exec("UPDATE revenue_transactions SET source_ref='league_reg:wrong'");const r=await report();expect(r.non_member_billing_count).toBe(0);expect(r.unlinked_revenue).toBe(1);
+ });
+ it('applies selected dates to non-member rows and counts without altering the cutoff',async()=>{
+  await leagueSale();const r=await report("_city=>'A',_from=>'2026-11-02',_to=>'2026-11-30',_as_of=>'2026-11-29Z'");expect(r.non_member_billing_count).toBe(0);expect(r.non_member_billing).toEqual([]);
+ });
+ it('does not expose another city’s team billing',async()=>{
+  await leagueSale();const r=await report("_city=>'B',_as_of=>'2026-11-29Z'");expect(r.non_member_billing_count).toBe(0);expect(r.non_member_billing).toEqual([]);
+ });
+ it('retains tax review when a named non-member sale lacks its tax document',async()=>{
+  await leagueSale();await db.exec('DELETE FROM invoices');const r=await report();expect(r.non_member_billing_count).toBe(0);expect(r.missing_tax_data).toBe(1);
+ });
+ it('inherits non-member attribution for a signed refund exactly once',async()=>{
+  await leagueSale();await addRefund(-1180);const r=await report();expect(r.non_member_billing_count).toBe(2);expect(r.non_member_billing.map(row=>Number(row.amount)).sort((a,b)=>a-b)).toEqual([-1180,1180]);expect(r.rows[0].lifetime_spend).toEqual({});
  });
 });

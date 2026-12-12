@@ -12,6 +12,13 @@ const report: CustomerReport = {
   ],
 };
 describe("customer exception selection", () => {
+  it("keeps non-member billing separate from revenue and tax exceptions", () => {
+    const named = { ...report.exception_details[1], id: "team", customer: "Sharat Kumar Rao J", team_name: "Team Alpha", reasons: [] };
+    const detailed = { ...report, non_member_billing: [named], non_member_billing_count: 1 };
+    expect(customerExceptionsFor(detailed, "non-member").map(r => r.id)).toEqual(["team"]);
+    expect(customerExceptionsFor(detailed, "revenue").map(r => r.id)).toEqual(["unknown", "undated"]);
+    expect(customerExceptionsFor(detailed, "tax").map(r => r.id)).toEqual(["refund"]);
+  });
   it("tax selection contains only excluded tax entries and preserves the negative refund", () => {
     expect(customerExceptionsFor(report, "tax").map(r => [r.id, r.amount])).toEqual([["refund", -115]]);
   });
