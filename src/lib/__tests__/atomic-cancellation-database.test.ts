@@ -21,8 +21,8 @@ beforeAll(async () => {
     CREATE TABLE admin_config(key text,value text); CREATE TABLE bay_config(city text,cancellation_fee_pct numeric);
     CREATE TABLE revenue_transactions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),booking_id uuid,user_id uuid,amount numeric,transaction_type text,status text,source_ref text UNIQUE,original_transaction_id uuid,currency text,city text,description text,guest_name text,guest_email text,guest_phone text,product_id uuid,gateway_name text,revenue_date date,metadata jsonb);
     CREATE TABLE financial_years(id uuid PRIMARY KEY,is_active boolean,city text);
-    CREATE TABLE invoices(id uuid PRIMARY KEY,invoice_number text UNIQUE,invoice_date date,financial_year_id uuid,invoice_type text,status text,total numeric,business_gstin text,city text,credit_note_for uuid,revenue_transaction_id uuid,credit_note_disposition text,created_at timestamptz,updated_at timestamptz,notes text,due_date date);
-    CREATE TABLE invoice_line_items(id uuid PRIMARY KEY,invoice_id uuid,item_name text,line_total numeric,quantity numeric,created_at timestamptz);
+    CREATE TABLE invoices(id uuid PRIMARY KEY,invoice_number text UNIQUE,invoice_date date,financial_year_id uuid,invoice_type text,status text,total numeric,business_gstin text,city text,credit_note_for uuid,revenue_transaction_id uuid,credit_note_disposition text,created_at timestamptz,updated_at timestamptz,notes text,due_date date,subtotal numeric DEFAULT 1250,cgst_total numeric DEFAULT 0,sgst_total numeric DEFAULT 0,igst_total numeric DEFAULT 0,amount_paid numeric DEFAULT 0);
+    CREATE TABLE invoice_line_items(id uuid PRIMARY KEY,invoice_id uuid,item_name text,line_total numeric,quantity numeric,created_at timestamptz,cgst_amount numeric DEFAULT 0,sgst_amount numeric DEFAULT 0,igst_amount numeric DEFAULT 0);
     CREATE TABLE advance_transactions(customer_id uuid,amount numeric,transaction_type text,source_type text,source_id uuid,description text,city text,created_by uuid);
     CREATE SEQUENCE cn_sequence; CREATE FUNCTION get_next_invoice_number(text,uuid,text,int,text) RETURNS text LANGUAGE sql AS $$ SELECT 'CN/'||nextval('cn_sequence') $$;
     CREATE FUNCTION injected_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Injected failure'; END $$;`);
@@ -31,6 +31,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("drizzle/migrations/0012_atomic_paid_booking_cancellation.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0013_restrict_cancellation_receipt_grants.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0025_single_credit_note_number_per_cancellation.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0056_equal_cancellation_charge_for_credit_and_refund.sql", "utf8"));
 }, 30000);
 afterAll(async () => { await db?.close(); });
 beforeEach(async () => {
@@ -40,7 +41,8 @@ beforeEach(async () => {
     INSERT INTO revenue_transactions(id,booking_id,user_id,amount,transaction_type,status,currency,city) VALUES('${sale}','${booking}','${user}',1250,'guest_booking','confirmed','INR','Bengaluru');
     INSERT INTO financial_years VALUES('${invoice}',true,'Bengaluru');
     INSERT INTO invoices(id,invoice_number,invoice_type,status,total,business_gstin,city,revenue_transaction_id) VALUES('${invoice}','INV/1','invoice','issued',1250,'GSTIN','Bengaluru','${sale}');
-    INSERT INTO invoice_line_items VALUES('${invoice}','${invoice}','Bay session',1250,1,now());
+    INSERT INTO invoice_line_items(id,invoice_id,item_name,line_total,quantity,created_at) VALUES('${invoice}','${invoice}','Bay session',1250,1,now());
+    INSERT INTO bay_config VALUES('Bengaluru',0);
     INSERT INTO points_transactions(user_id,type,points,booking_id) VALUES('${user}','allocation',5,'${booking}');`);
 });
 async function cancel(option = "advance_credit", actor = user, admin = false) {
@@ -110,8 +112,20 @@ describe("atomic paid cancellation", () => {
     await expect(cancel("advance_credit", invoice, true)).rejects.toThrow("no longer");
   });
   it("keeps the existing 10% external refund fee and never posts advance credit", async () => {
+    await db.exec("UPDATE bay_config SET cancellation_fee_pct=10");
     expect(await cancel("external_refund")).toMatchObject({ refund_amount: 1125, credit_amount: 0 });
     expect(await state()).toMatchObject({ booking: "cancelled", invoice: "issued", credits: 0, notes: 0, refunds: 1 });
+  });
+  it("deducts the same 10% charge from customer credit and scales its credit note", async () => {
+    await db.exec("UPDATE bay_config SET cancellation_fee_pct=10");
+    expect(await cancel()).toMatchObject({ credit_amount: 1125, refund_amount: 1125 });
+    expect((await db.query("SELECT total,subtotal FROM invoices WHERE invoice_type='credit_note'")).rows[0]).toEqual({total:'1125.00',subtotal:'1125.00'});
+    expect((await db.query(`SELECT line_total,quantity FROM invoice_line_items WHERE invoice_id<>'${invoice}'`)).rows[0]).toEqual({line_total:'1125.00',quantity:'0.90000000000000000000'});
+  });
+  it("a 100% charge cancels without creating a zero credit note or advance", async () => {
+    await db.exec("UPDATE bay_config SET cancellation_fee_pct=100");
+    expect(await cancel()).toMatchObject({credit_amount:0,refund_amount:0});
+    expect(await state()).toMatchObject({booking:'cancelled',credits:0,notes:0,refunds:0});
   });
   it("does not enter the paid flow for manual sales or hours-only bookings", async () => {
     await db.exec(`UPDATE revenue_transactions SET transaction_type='booking'`);

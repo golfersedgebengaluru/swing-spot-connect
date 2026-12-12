@@ -64,7 +64,7 @@ function CancellationFeeEditor({ city }: { city: string }) {
         <Label className="text-sm">Cancellation Fee (%)</Label>
       </div>
       <p className="text-xs text-muted-foreground">
-        Applied when a paid booking is cancelled and refunded to original payment method. Credit Note / Customer Advance is always full amount (no fee).
+        Applied to paid booking cancellations for both customer credit and refund requests.
       </p>
       <div className="flex items-center gap-2">
         <Input

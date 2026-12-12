@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Download, Loader2, FileSpreadsheet } from "lucide-react";
 import { toast } from "sonner";
 import { generateGSTR1Excel } from "@/lib/gstr1-export";
+import { GSTR1FilingStatus } from "./GSTR1FilingStatus";
 
 interface Props {
   city: string;
@@ -75,6 +76,7 @@ export function GSTR1DownloadCard({ city }: Props) {
             Download GSTR-1
           </Button>
         </div>
+        <GSTR1FilingStatus key={`${city}-${year}-${month}`} city={city} year={year} month={month} />
       </CardContent>
     </Card>
   );

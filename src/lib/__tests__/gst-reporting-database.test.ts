@@ -22,12 +22,12 @@ beforeAll(async () => {
  CREATE TABLE hours_transactions(user_id uuid,booking_id uuid,id uuid); CREATE TABLE member_hours(id uuid,user_id uuid,hours_purchased numeric,hours_used numeric);
  CREATE TABLE revenue_transactions(id uuid,user_id uuid,booking_id uuid,original_transaction_id uuid,status text,city text,revenue_date date,amount numeric,currency text,gateway_order_ref text,metadata jsonb,hours_transaction_id uuid,transaction_type text,description text);
  CREATE TABLE pending_bookings(booking_id uuid,status text); CREATE TABLE pending_guest_bookings(razorpay_order_id text,status text,city text,start_time timestamptz,guest_email text,guest_phone text);
- CREATE TABLE invoices(id uuid,revenue_transaction_id uuid,invoice_type text,customer_user_id uuid,status text,amount_paid numeric,city text,total numeric,cgst_total numeric,sgst_total numeric,igst_total numeric,invoice_number text DEFAULT 'TEST',invoice_date date DEFAULT '2026-11-01',customer_name text,business_gstin text);
+ CREATE TABLE invoices(id uuid,revenue_transaction_id uuid,invoice_type text,customer_user_id uuid,status text,amount_paid numeric,city text,total numeric,cgst_total numeric,sgst_total numeric,igst_total numeric,invoice_number text DEFAULT 'TEST',invoice_date date DEFAULT '2026-11-01',customer_name text,business_gstin text,credit_note_for uuid);
  CREATE TABLE gst_profiles(city text,is_gst_registered boolean);
  INSERT INTO gst_profiles VALUES('Chennai',false),('A',true),('B',true);
  CREATE TABLE memberships(id uuid,user_id uuid,city text,label text,product_id uuid,revenue_transaction_id uuid,refund_transaction_id uuid,invoice_line_item_id uuid,sold_on date,amount numeric,taxable_amount numeric,gst_amount numeric,starts_on date,ends_on date,status text,cancelled_on date,refund_amount numeric);
  CREATE TABLE coaching_sessions(invoice_id uuid,corporate_account_id uuid);
- GRANT SELECT ON revenue_transactions,invoices,user_roles,site_admin_cities,gst_profiles,memberships TO authenticated;
+ GRANT SELECT ON revenue_transactions,invoices,user_roles,site_admin_cities,gst_profiles,memberships,bays TO authenticated;
  ALTER TABLE revenue_transactions ENABLE ROW LEVEL SECURITY;
  CREATE POLICY scoped ON revenue_transactions FOR SELECT TO authenticated USING(has_city_access(auth.uid(),city));
  ALTER TABLE invoices ENABLE ROW LEVEL SECURITY; CREATE POLICY scoped ON invoices FOR SELECT TO authenticated USING(has_city_access(auth.uid(),city));
@@ -37,7 +37,7 @@ beforeAll(async () => {
  INSERT INTO revenue_transactions(id,user_id,status,city,revenue_date,amount,currency,transaction_type) VALUES('${sale}','${member}','confirmed','A','2026-11-01',1180,'INR','booking');
  INSERT INTO invoices VALUES('${sale}','${sale}','invoice','${member}','issued',1180,'A',1180,90,90,0);
  SET request.user_id='${admin}';`);
- for (const name of ['0005_customer_reporting_read_only','0006_customer_reporting_boundary_guards','0007_customer_reporting_corporate_invoice_links','0008_dashboard_customer_attention','0009_customer_report_sorting','0010_customer_total_visits_and_invoice_evidence','0011_customer_report_date_and_display_alignment','0037_read_only_gst_exclusive_reporting','0038_exclude_hours_usage_from_tax_exceptions','0048_location_non_gst_reporting','0049_customer_report_exception_details','0050_customer_exception_date_scope']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
+ for (const name of ['0005_customer_reporting_read_only','0006_customer_reporting_boundary_guards','0007_customer_reporting_corporate_invoice_links','0008_dashboard_customer_attention','0009_customer_report_sorting','0010_customer_total_visits_and_invoice_evidence','0011_customer_report_date_and_display_alignment','0037_read_only_gst_exclusive_reporting','0038_exclude_hours_usage_from_tax_exceptions','0048_location_non_gst_reporting','0049_customer_report_exception_details','0050_customer_exception_date_scope','0055_cancellation_tax_evidence_and_filing_status']) await db.exec(readFileSync(`drizzle/migrations/${name}.sql`,'utf8'));
 },30000);
 beforeEach(async () => { await db.exec('BEGIN'); });
 afterEach(async () => { await db.exec('ROLLBACK'); });
@@ -49,6 +49,47 @@ async function tax(id = sale) { return (await db.query<{amount:string;net_amount
 async function addRefund(amount=-590) { await db.exec(`INSERT INTO revenue_transactions(id,user_id,original_transaction_id,status,city,revenue_date,amount,currency,transaction_type) VALUES('${refund}','${member}','${sale}','confirmed','A','2026-11-02',${amount},'INR','refund')`); }
 
 describe('recorded GST reporting database contracts', () => {
+ it('keeps a supported cancelled ₹1180 original and its ₹1180 reversal at zero net spend', async () => {
+  await addRefund(-1180);
+  await db.exec(`UPDATE invoices SET status='cancelled'; INSERT INTO invoices(id,revenue_transaction_id,invoice_type,customer_user_id,status,city,total,cgst_total,sgst_total,igst_total,credit_note_for) VALUES('${refund}','${refund}','credit_note','${member}','issued','A',1180,90,90,0,'${sale}')`);
+  expect(Number((await tax()).net_amount)).toBe(1000);
+  expect(Number((await tax(refund)).net_amount)).toBe(-1000);
+  const r=await report(); expect(r.missing_tax_data).toBe(0); expect(r.rows[0].lifetime_spend).toEqual({INR:0});
+ });
+ it('retains ₹500 net from a supported half refund without deducting its note twice', async () => {
+  await addRefund(-590);
+  await db.exec(`UPDATE invoices SET status='cancelled'; INSERT INTO invoices(id,revenue_transaction_id,invoice_type,customer_user_id,status,city,total,cgst_total,sgst_total,igst_total,credit_note_for) VALUES('${refund}','${refund}','credit_note','${member}','issued','A',590,45,45,0,'${sale}')`);
+  expect((await report()).rows[0].lifetime_spend).toEqual({INR:500});
+ });
+ it('does not accept a cancelled invoice when the credit note disagrees with its refund', async () => {
+  await addRefund(-590);
+  await db.exec(`UPDATE invoices SET status='cancelled'; INSERT INTO invoices(id,invoice_type,status,city,total,cgst_total,sgst_total,igst_total,credit_note_for) VALUES('${refund}','credit_note','issued','A',1180,90,90,0,'${sale}')`);
+  expect((await tax()).net_amount).toBeNull();
+  expect((await report()).exception_details[0].reasons).toContain('Linked invoice cancelled without a supported reversal');
+ });
+ it('preserves business dates when original and refund are in separate periods', async () => {
+  await addRefund(-1180);
+  await db.exec(`UPDATE invoices SET status='cancelled'; UPDATE revenue_transactions SET revenue_date='2026-10-31' WHERE id='${sale}'; INSERT INTO invoices(id,revenue_transaction_id,invoice_type,status,city,total,cgst_total,sgst_total,igst_total,credit_note_for) VALUES('${refund}','${refund}','credit_note','issued','A',1180,90,90,0,'${sale}')`);
+  const r=await report(`_city=>'A',_from=>'2026-11-01',_to=>'2026-11-30',_as_of=>'2026-11-29Z'`);
+  expect(r.rows[0].period_spend).toEqual({INR:-1000}); expect(r.rows[0].lifetime_spend).toEqual({INR:0});
+ });
+ it('requires a filing date and reference rather than assuming filing on the fifth', async () => {
+  await expect(db.exec("INSERT INTO gstr1_filing_periods(city,report_month,status) VALUES('A','2026-11-01','filed')")).rejects.toThrow('Actual filing date and reference');
+  expect((await db.query('SELECT * FROM gstr1_filing_periods')).rows).toEqual([]);
+ });
+ it('records the actual staff actor and locks filed confirmation', async () => {
+  await db.exec(`INSERT INTO gstr1_filing_periods(city,report_month,status,filing_date,filing_reference,confirmed_by) VALUES('A','2026-10-01','filed','2026-11-05','QA-FILING','${member}')`);
+  expect((await db.query('SELECT confirmed_by,filing_date::text FROM gstr1_filing_periods')).rows[0]).toEqual({confirmed_by:admin,filing_date:'2026-11-05'});
+  await expect(db.exec("UPDATE gstr1_filing_periods SET status='unfiled'")).rejects.toThrow('Filed confirmation is locked');
+ });
+ it('denies ordinary members filing confirmation writes', async () => {
+  await db.exec(`SET request.user_id='${member}'; SET ROLE authenticated`);
+  await expect(db.exec("INSERT INTO gstr1_filing_periods(city,report_month) VALUES('A','2026-11-01')")).rejects.toThrow('row-level security');
+ });
+ it('restricts filing records to the site admin assigned location', async () => {
+  await db.exec(`INSERT INTO gstr1_filing_periods(city,report_month) VALUES('A','2026-11-01'),('B','2026-11-01'); INSERT INTO user_roles VALUES('${other}','site_admin'); INSERT INTO site_admin_cities VALUES('${other}','B'); SET request.user_id='${other}'; SET ROLE authenticated`);
+  expect((await db.query('SELECT city FROM gstr1_filing_periods')).rows).toEqual([{city:'B'}]);
+ });
  it('does not treat zero-value hours usage as a missing-tax payment', async () => { await db.exec(`INSERT INTO revenue_transactions(id,user_id,status,city,revenue_date,amount,currency,transaction_type) VALUES('${other}','${member}','confirmed','A','2026-11-02',0,'INR','hours_deduction')`); const result=await report(); expect(result.missing_tax_data).toBe(0); expect(result.rows[0].lifetime_missing_tax).toBe(0); expect(result.rows[0].lifetime_spend).toEqual({INR:1000}); });
  it('reports 1000 admin spend for a 1180 invoice and keeps the 1180 document and ledger untouched', async () => {
   const result=await report(); expect(result.rows[0].lifetime_spend).toEqual({INR:1000}); expect(result.spend_tax_basis).toBe('exclusive'); expect(Number((await tax()).amount)).toBe(1180);
@@ -130,7 +171,7 @@ describe('confirmed historical non-GST billing location', () => {
   expect(r.missing_tax_data).toBe(0); expect(r.exception_details).toHaveLength(1); expect(r.exception_details[0].reasons).toEqual(['Customer link unresolved']);
  });
  it('reports the exact transaction and signed amount for missing tax in other cities', async () => {
-  await db.exec('DELETE FROM invoices'); const r=await report(); expect(r.exception_details).toHaveLength(1); expect(r.exception_details[0]).toMatchObject({id:sale,amount:1180,reasons:['Tax document missing or ambiguous'],documents:[]});
+  await db.exec('DELETE FROM invoices'); const r=await report(); expect(r.exception_details).toHaveLength(1); expect(r.exception_details[0]).toMatchObject({id:sale,amount:1180,reasons:['No invoice linked to payment'],documents:[]});
  });
  it('keeps missing revenue dates visible and does not invent a Chennai business date', async () => {
   await chennai(); await db.exec('UPDATE revenue_transactions SET revenue_date=NULL'); const r=await report(chennaiArgs); expect(r.exception_details[0].reasons).toEqual(['Business revenue date missing']); expect(r.rows[0].lifetime_spend).toEqual({});

@@ -1,5 +1,12 @@
 # Roadmap
 
+## Cancellation tax cleanup (approved 12 December)
+- [ ] Audit the attached exceptions and repair proven links only
+- [ ] Preserve recorded tax for evidenced cancellations and show specific exception reasons
+- [ ] Add authorized city/month filing confirmation and expose it in GSTR-1
+- [ ] Test signed reversals, date/city scope, filing permissions and member/staff flows
+- [ ] Verify and enforce the applicable cancellation charge for both customer credit and refunds (owner confirmed); retained-charge/advance GST rules and historical amount corrections await accountant confirmation
+
 ## Selected shared-data access findings (approved 9 December)
 - [x] Replaced only the eleven selected unrestricted read policies with publication, active-record, catalogue or verified-member rules; preserved authorized staff reads
 - [x] Eighteen focused access tests passed; all eleven live member reads succeeded and public About, Shop and Events rendered; live policies verified and re-scan no longer reports the selected findings

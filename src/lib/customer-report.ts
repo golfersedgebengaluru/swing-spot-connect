@@ -31,7 +31,7 @@ export type GstDocumentReview = {
 export type CustomerReviewMode = "revenue" | "tax" | "documents";
 export function customerExceptionsFor(report: CustomerReport, mode: Exclude<CustomerReviewMode, "documents">) {
   return (report.exception_details ?? []).filter(row => row.reasons.some(reason => mode === "tax"
-    ? reason === "Tax document missing or ambiguous"
+    ? reason !== "Customer link unresolved" && reason !== "Business revenue date missing"
     : reason === "Customer link unresolved" || reason === "Business revenue date missing"));
 }
 export function parseCustomerReport(value: Json): CustomerReport {

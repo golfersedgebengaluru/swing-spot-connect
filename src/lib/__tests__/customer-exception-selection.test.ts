@@ -18,4 +18,12 @@ describe("customer exception selection", () => {
   it("revenue selection contains unresolved customers and missing dates, not known-customer tax issues", () => {
     expect(customerExceptionsFor(report, "revenue").map(r => r.id)).toEqual(["unknown", "undated"]);
   });
+  it("keeps specific missing-link and unsupported-cancellation exceptions in the tax review", () => {
+    const detailed = { ...report, exception_details: [
+      { ...report.exception_details[0], id: "missing", reasons: ["No invoice linked to payment"] },
+      { ...report.exception_details[0], id: "cancelled", reasons: ["Linked invoice cancelled without a supported reversal"] },
+      report.exception_details[1],
+    ] };
+    expect(customerExceptionsFor(detailed, "tax").map(r => r.id)).toEqual(["missing", "cancelled"]);
+  });
 });

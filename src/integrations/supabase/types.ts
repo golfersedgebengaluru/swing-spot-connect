@@ -2300,6 +2300,37 @@ export type Database = {
         }
         Relationships: []
       }
+      gstr1_filing_periods: {
+        Row: {
+          city: string
+          confirmed_by: string | null
+          filing_date: string | null
+          filing_reference: string | null
+          report_month: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          city: string
+          confirmed_by?: string | null
+          filing_date?: string | null
+          filing_reference?: string | null
+          report_month: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          city?: string
+          confirmed_by?: string | null
+          filing_date?: string | null
+          filing_reference?: string | null
+          report_month?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       hour_packages: {
         Row: {
           created_at: string
@@ -7170,6 +7201,10 @@ export type Database = {
         Args: { p_cost: number; p_id: string }
         Returns: undefined
       }
+      admin_tax_exception_reason: {
+        Args: { p_transaction: string }
+        Returns: string
+      }
       admin_update_managed_member: {
         Args: {
           _caller: string
@@ -7244,6 +7279,10 @@ export type Database = {
           start_time: string
         }[]
       }
+      booking_cancellation_amount: {
+        Args: { p_fee: number; p_paid: number }
+        Returns: number
+      }
       caller_may_inspect_other_users: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -7278,6 +7317,10 @@ export type Database = {
           p_disposition?: string
         }
         Returns: Json
+      }
+      cancelled_invoice_tax_supported: {
+        Args: { p_invoice: string }
+        Returns: boolean
       }
       change_corporate_membership: {
         Args: { _account_id: string; _profile_id: string; _remove?: boolean }
