@@ -1,5 +1,9 @@
 # Roadmap
 
+## Aspirational unnamed ₹2,700 entry (13 December)
+- [x] Applied owner-approved corporate name to Chennai revenue referencing /1134; verified saved name and ₹2,700 amount with no individual identity or financial changes; did not fabricate the missing invoice
+- [x] Ten focused tests passed; existing named-sale reporting uses the saved name for non-member billing. Staff-screen verification remains blocked by available account access; no permissions changed
+
 ## Seven approved booking customer links (13 December)
 - [x] Linked Swetha, Murugan coach and phone-matched Sreekesh to their existing profiles; linked four Bengaluru bookings to the confirmed Chennai V C Karthic account
 - [x] Guarded identity-only repair verified all seven live links and unchanged revenue fingerprint; 20 focused tests passed for contact matching, account identity, replay, atomic refusal and financial/time preservation. Read-back visits: Swetha 1 Chennai, Sreekesh 1 Chennai, Murugan 2 Chennai, Karthic 7 Bengaluru + 1 Chennai. Duplicate/invalid-session cleanup remains unapproved and untouched
