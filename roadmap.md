@@ -1,5 +1,10 @@
 # Roadmap
 
+## Seven approved booking customer links (13 December)
+- [x] Linked Swetha, Murugan coach and phone-matched Sreekesh to their existing profiles; linked four Bengaluru bookings to the confirmed Chennai V C Karthic account
+- [x] Guarded identity-only repair verified all seven live links and unchanged revenue fingerprint; 20 focused tests passed for contact matching, account identity, replay, atomic refusal and financial/time preservation. Read-back visits: Swetha 1 Chennai, Sreekesh 1 Chennai, Murugan 2 Chennai, Karthic 7 Bengaluru + 1 Chennai. Duplicate/invalid-session cleanup remains unapproved and untouched
+- [ ] Staff-screen read-back blocked: available requester account shows Access Denied; no permissions changed. Live database ownership and visit counts verified
+
 ## Booking-based visit tracking (approved 13 December)
 - [x] Count every past confirmed booking once in shared reporting; retain city/date scope and parent-booking deduplication
 - [x] Route session hours usage through Manual Booking with selected member; keep atomic, replay-safe balance corrections distinct and block new unlinked session deductions
