@@ -84,9 +84,9 @@ describe("adjust hours dialog", () => {
     expect(src).toMatch(/Boolean\(form\.note\.trim\(\)\)/);
   });
 
-  it("still requires a service date for deductions", () => {
-    expect(src).toMatch(/!isDeduction \|\| Boolean\(form\.service_date\)/);
-  });
+  // Session deductions now use Manual Booking; behavioral coverage for required
+  // booking links and non-visit balance corrections lives in
+  // booking-based-visits-database.test.ts rather than a form-source assertion.
 });
 
 describe("manual invoices", () => {

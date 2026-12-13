@@ -42,6 +42,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("drizzle/migrations/0009_customer_report_sorting.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0010_customer_total_visits_and_invoice_evidence.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0011_customer_report_date_and_display_alignment.sql", "utf8"));
+  await db.exec(readFileSync("src/test/reports/booking-based-visits.sql", "utf8").split("ALTER TABLE")[0]);
 }, 30000);
 afterAll(async () => { await db?.close(); });
 async function report(args = "_city=>'Bengaluru', _as_of=>'2026-10-30 06:00Z'") {
@@ -57,9 +58,9 @@ describe("customer reporting database rules", () => {
     await db.exec(`UPDATE profiles SET user_id='${user}' WHERE id='${guest}'; UPDATE revenue_transactions SET user_id='${user}' WHERE user_id='${guest}';`);
     const row = (await report()).rows[0]; expect(row.lifetime_spend).toEqual({ INR: 800 }); expect(row.lifetime_visits).toBe(1); expect(row.member_hours_id).toBe(booking);
   });
-  it("excludes unpaid and cancelled sessions", async () => {
+  it("counts past confirmed bookings regardless of payment and excludes cancellations", async () => {
     const result = await db.query<{ unpaid: boolean; cancelled: boolean }>(`SELECT customer_report_visit('confirmed','2026-10-01Z','immediate',null,false,'2026-10-30Z') AS unpaid,customer_report_visit('cancelled','2026-10-01Z','deferred',null,false,'2026-10-30Z') AS cancelled`);
-    expect(result.rows[0]).toEqual({ unpaid: false, cancelled: false });
+    expect(result.rows[0]).toEqual({ unpaid: true, cancelled: false });
   });
   it("retains eligible corporate deferred sessions", async () => { const value = await db.query<{ included: boolean }>(`SELECT customer_report_visit('confirmed','2026-10-01Z','deferred',null,false,'2026-10-30Z') AS included`); expect(value.rows[0].included).toBe(true); });
   it("uses the existing one-hour low-hours threshold", async () => { const value = await db.query<{ yes: boolean; no: boolean }>(`SELECT customer_report_preset('low-hours',null,null,null,0,1,null,null,'2026-10-30') AS yes,customer_report_preset('low-hours',null,null,null,0,1.01,null,null,'2026-10-30') AS no`); expect(value.rows[0]).toEqual({ yes: true, no: false }); });
@@ -211,7 +212,7 @@ describe("total visits and membership invoice evidence", () => {
       expect(row.visit_count).toBe(0);
       expect(row.lifetime_visits).toBe(2);
       await db.exec(`UPDATE invoices SET amount_paid=0 WHERE id='${sale}'`);
-      expect((await report()).rows[0].lifetime_visits).toBe(1);
+      expect((await report()).rows[0].lifetime_visits).toBe(2);
     } finally { await db.exec(`DELETE FROM invoices WHERE id='${sale}'; DELETE FROM revenue_transactions WHERE id='${sale}'; DELETE FROM bookings WHERE id='${sale}'`); }
   });
   it("includes a paid membership using invoice identity once and inherits it for refunds", async () => {
@@ -298,7 +299,7 @@ describe("aligned date and city scope", () => {
     } finally { await db.exec(`UPDATE profiles SET preferred_city=NULL,user_type='guest' WHERE id='${blank}'`); }
   });
 
-  it("counts hours-paid sessions as visits once deductions are linked to their booking", async () => {
+  it("counts hours-paid sessions once before and after a historical deduction link repair", async () => {
     const member = "00000000-0000-0000-0000-000000000091", past = "00000000-0000-0000-0000-000000000092";
     const next = "00000000-0000-0000-0000-000000000093", hours = "00000000-0000-0000-0000-000000000094";
     const dashboard = async () => (await report("_city=>'Bengaluru',_preset=>'dashboard',_limit=>1,_as_of=>'2026-10-30 06:00Z'")) as unknown as { first_visits: string[] };
@@ -308,7 +309,7 @@ describe("aligned date and city scope", () => {
       INSERT INTO hours_transactions(id,user_id,booking_id,type) VALUES('${hours}','${member}',null,'deduction');
       INSERT INTO revenue_transactions(id,user_id,booking_id,status,city,amount,currency,transaction_type,hours_transaction_id) VALUES('${hours}','${member}','${past}','confirmed','Bengaluru',0,'INR','hours_deduction','${hours}');`);
     try {
-      expect((await dashboard()).first_visits).toContain(next);
+      expect((await dashboard()).first_visits).not.toContain(next);
       await db.exec(readFileSync("drizzle/migrations/0021_link_hours_deductions_to_bookings.sql", "utf8"));
       expect((await dashboard()).first_visits).not.toContain(next);
       const row = (await report("_city=>'Bengaluru',_search=>'Hours Member',_as_of=>'2026-10-30 06:00Z'")).rows[0];

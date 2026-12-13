@@ -1,5 +1,14 @@
 # Roadmap
 
+## Booking-based visit tracking (approved 13 December)
+- [x] Count every past confirmed booking once in shared reporting; retain city/date scope and parent-booking deduplication
+- [x] Route session hours usage through Manual Booking with selected member; keep atomic, replay-safe balance corrections distinct and block new unlinked session deductions
+- [x] Reviewed historical hours deductions: no explicit revenue-to-booking references available to repair; staff review/export and verified no-charge historical linking added
+- [ ] Historical visit reconstruction requires source session dates/times/bays: Derek’s bulk 10-hour entry and Miyoung’s four entries remain review-only; requested source records
+- [ ] Publish updated staff workflow when owner approves publishing; database visit rule is already active
+- [x] Focused database/UI regressions passed; staff browser verified Derek’s 8 visits, missing-booking CSV export, member-prefilled Manual Booking and isolated correction save/readback; phone-sized history fits; Miyoung summary confirms 18 visits with member-hours labels; real isolated past booking read back as 1 visit/1-hour deduction, then cancelled and removed with temporary staff access
+- [x] Full suite: 1,404 passed initially; retired obsolete service-date form assertion and 13 final focused tests passed; one pre-existing cancellation test compares numeric text -1250 vs -1250.00 (unrelated, no cancellation code changed)
+
 ## Unnamed corporate billing (12 December)
 - [x] Name unnamed corporate revenue using explicit corporate billing evidence; preserve individual names, identities and financial values
 - [x] Verified Aspirational invoices 1135 (₹9,900) and 1510 (₹2,100): corporate names on revenue, no member assignment, financial values unchanged; 8 database tests passed

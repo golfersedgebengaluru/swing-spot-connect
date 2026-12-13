@@ -77,6 +77,7 @@ export function AdminBookingLogsTab() {
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 50;
   const [manualBookingOpen, setManualBookingOpen] = useState(false);
+  const [bookingProfileId, setBookingProfileId] = useState<string | null>(null);
   const [participantOf, setParticipantOf] = useState<any | null>(null);
   const [slotPrefill, setSlotPrefill] = useState<CalendarSlot | null>(null);
   // Notification links filter the list, so they open on the List tab.
@@ -97,8 +98,10 @@ export function AdminBookingLogsTab() {
       searchParams.delete("type");
     }
     if (openMB) {
+      setBookingProfileId(searchParams.get("bookingProfile"));
       setManualBookingOpen(true);
       searchParams.delete("openManualBooking");
+      searchParams.delete("bookingProfile");
     }
     if (urlStatus || urlType || openMB) {
       setSearchParams(searchParams, { replace: true });
@@ -233,16 +236,17 @@ export function AdminBookingLogsTab() {
     <>
     {/* Manual Booking Button */}
     <div className="flex justify-end mb-4">
-      <Button onClick={() => { setParticipantOf(null); setSlotPrefill(null); setManualBookingOpen(true); }} className="gap-1.5">
+      <Button onClick={() => { setParticipantOf(null); setSlotPrefill(null); setBookingProfileId(null); setManualBookingOpen(true); }} className="gap-1.5">
         <Plus className="h-4 w-4" /> Manual Booking
       </Button>
     </div>
 
     <ManualBookingDialog
       open={manualBookingOpen}
-      onOpenChange={(o) => { setManualBookingOpen(o); if (!o) { setParticipantOf(null); setSlotPrefill(null); } }}
+      onOpenChange={(o) => { setManualBookingOpen(o); if (!o) { setParticipantOf(null); setSlotPrefill(null); setBookingProfileId(null); } }}
       participantOf={participantOf}
       prefill={slotPrefill}
+      profileId={bookingProfileId}
     />
 
     <Tabs value={view} onValueChange={setView}>

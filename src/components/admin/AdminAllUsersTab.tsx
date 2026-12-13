@@ -28,6 +28,7 @@ import { HoursActionLabel, MemberHoursManager } from "@/components/admin/MemberH
 import { type MemberFilter } from "@/lib/member-utils";
 import { useCustomerReport, fetchCustomerReport } from "@/hooks/useCustomerReport";
 import { bookingRevenueTotals } from "@/lib/booking-history-revenue";
+import { bookingPaymentLabel } from "@/lib/booking-payment-label";
 import { customerReportCsv, formatCustomerSpend, type CustomerReviewMode } from "@/lib/customer-report";
 import { CustomerReportControls, initialCustomerFilters } from "./CustomerReportControls";
 import { CustomerReportReview } from "./CustomerReportReview";
@@ -84,7 +85,7 @@ function BookingTransactionHistory({ userId, profileId, city }: { userId: string
       const ids = Array.from(new Set([userId, profileId].filter(Boolean) as string[]));
       let bookingQuery = supabase
         .from("bookings")
-        .select("id, start_time, end_time, duration_minutes, city, bay_id, session_type, status, note")
+        .select("id, start_time, end_time, duration_minutes, city, bay_id, session_type, status, note, billing_status, invoice_id")
         .in("user_id", ids)
         .order("start_time", { ascending: false });
       if (city) bookingQuery = bookingQuery.eq("city", city);
@@ -93,7 +94,17 @@ function BookingTransactionHistory({ userId, profileId, city }: { userId: string
       const bookingIds = (bookings ?? []).map((b: any) => b.id);
       let revenue = bookingRevenueTotals([]);
       let missingTaxCount = 0;
+      const hoursBookings = new Set<string>();
+      const moneyBookings = new Set<string>();
       if (bookingIds.length) {
+        const [hoursResult, moneyResult] = await Promise.all([
+          supabase.from("hours_transactions").select("booking_id").in("booking_id", bookingIds).eq("type", "deduction"),
+          supabase.from("revenue_transactions").select("booking_id").in("booking_id", bookingIds).eq("status", "confirmed").gt("amount", 0),
+        ]);
+        if (hoursResult.error) throw hoursResult.error;
+        if (moneyResult.error) throw moneyResult.error;
+        for (const entry of hoursResult.data ?? []) if (entry.booking_id) hoursBookings.add(entry.booking_id);
+        for (const entry of moneyResult.data ?? []) if (entry.booking_id) moneyBookings.add(entry.booking_id);
         const { data: txs, error } = await supabase.from("admin_revenue_tax_rows")
           .select("booking_id, net_amount, currency").in("booking_id", bookingIds).eq("status", "confirmed");
         if (error) throw error;
@@ -108,7 +119,7 @@ function BookingTransactionHistory({ userId, profileId, city }: { userId: string
       const withTotals = sortedAsc.map((b) => {
         const amounts = revenue.byBooking.get(b.id) ?? {};
         for (const [currency, amount] of Object.entries(amounts)) running[currency] = (running[currency] ?? 0) + amount;
-        return { ...b, amounts, running_total: { ...running } };
+        return { ...b, amounts, running_total: { ...running }, payment: bookingPaymentLabel(b, hoursBookings.has(b.id), moneyBookings.has(b.id)) };
       });
       return { rows: withTotals.reverse(), grandTotal: revenue.total, missingTaxCount };
 
@@ -135,6 +146,7 @@ function BookingTransactionHistory({ userId, profileId, city }: { userId: string
               </div>
               <div className="text-xs text-muted-foreground">
                 {b.city} · {b.session_type} · {(b.duration_minutes / 60).toFixed(1)}h · <span className="capitalize">{b.status}</span>
+                <span> · {b.payment}</span>
               </div>
             </div>
             <div className="text-right shrink-0 ml-3">

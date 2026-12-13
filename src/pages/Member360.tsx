@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, CalendarDays, Clock, Dumbbell, Gift, Mail, MapPin, Phone, ShoppingBag, Trophy, UserRound } from "lucide-react";
@@ -13,6 +13,9 @@ import { identityKeys, shouldShowMemberSection } from "@/lib/member-utils";
 import { CustomerSummary } from "@/components/admin/CustomerSummary";
 import { MembershipsCard } from "@/components/admin/MembershipsCard";
 import { useCustomerReport } from "@/hooks/useCustomerReport";
+import { Button } from "@/components/ui/button";
+import { MemberHoursManager } from "@/components/admin/MemberHoursManager";
+import { bookingPaymentLabel } from "@/lib/booking-payment-label";
 
 type Profile = {
   id: string;
@@ -38,6 +41,7 @@ function dateLabel(value?: string | null) {
 }
 
 function Member360Content() {
+  const [hoursHistoryOpen, setHoursHistoryOpen] = useState(false);
   const { id } = useParams();
   const { selectedCity } = useAdminCity();
   const { isAdmin, assignedCities, loading: adminLoading } = useAdmin();
@@ -88,7 +92,14 @@ function Member360Content() {
       if (selectedCity) query = query.eq("city", selectedCity);
       const bookingResult = await query;
       if (bookingResult.error) throw bookingResult.error;
-      return { bookings: bookingResult.data ?? [] };
+      const bookings = bookingResult.data ?? [];
+      const hoursResult = bookings.length ? await supabase.from("hours_transactions").select("booking_id,type").in("booking_id", bookings.map(booking => booking.id)).eq("type", "deduction") : { data: [], error: null };
+      if (hoursResult.error) throw hoursResult.error;
+      const hoursBookings = new Set((hoursResult.data ?? []).map(entry => entry.booking_id));
+      const moneyResult = bookings.length ? await supabase.from("revenue_transactions").select("booking_id").in("booking_id", bookings.map(booking => booking.id)).eq("status", "confirmed").gt("amount", 0) : { data: [], error: null };
+      if (moneyResult.error) throw moneyResult.error;
+      const moneyBookings = new Set((moneyResult.data ?? []).map(entry => entry.booking_id));
+      return { bookings: bookings.map(booking => ({ ...booking, payment: bookingPaymentLabel(booking, hoursBookings.has(booking.id), moneyBookings.has(booking.id)) })) };
     },
   });
 
@@ -178,7 +189,7 @@ function Member360Content() {
 
         <MembershipsCard keys={keys} />
 
-        {bookingsQuery.isLoading ? <SectionSkeleton /> : <Card><CardHeader><CardTitle className="flex items-center justify-between gap-2 text-lg"><span className="flex items-center gap-2"><CalendarDays className="h-5 w-5" />Bookings</span><Link className="text-sm font-normal text-primary" to={`/admin?tab=bookinglogs&user=${profile.user_id ?? profile.id}`}>View history</Link></CardTitle></CardHeader><CardContent className="space-y-4"><div className="grid grid-cols-2 gap-4"><Field label="Last visit" value={dateLabel(customerSummary?.last_visit)} /><Field label="Next booking" value={dateLabel(customerSummary?.next_booking)} /></div>{bookings.length > 0 ? <div className="space-y-2">{bookings.slice(0, 5).map((booking) => <div key={booking.id} className="flex items-center justify-between gap-3 border-t pt-2 text-sm"><span>{new Date(booking.start_time).toLocaleString()}</span><span className="capitalize text-muted-foreground">{booking.session_type} · {booking.status}</span></div>)}</div> : <p className="text-sm text-muted-foreground">No bookings on file.</p>}</CardContent></Card>}
+        {bookingsQuery.isLoading ? <SectionSkeleton /> : <Card><CardHeader><CardTitle className="flex items-center justify-between gap-2 text-lg"><span className="flex items-center gap-2"><CalendarDays className="h-5 w-5" />Bookings</span><Link className="text-sm font-normal text-primary" to={`/admin?tab=bookinglogs&user=${profile.user_id ?? profile.id}`}>View history</Link></CardTitle></CardHeader><CardContent className="space-y-4"><div className="grid grid-cols-2 gap-4"><Field label="Last visit" value={dateLabel(customerSummary?.last_visit)} /><Field label="Next booking" value={dateLabel(customerSummary?.next_booking)} /></div>{bookings.length > 0 ? <div className="space-y-2">{bookings.slice(0, 5).map((booking) => <div key={booking.id} className="flex flex-wrap items-center justify-between gap-3 border-t pt-2 text-sm"><span>{new Date(booking.start_time).toLocaleString()}</span><span className="text-muted-foreground">{booking.session_type} · {booking.status} · {booking.payment}</span></div>)}</div> : <p className="text-sm text-muted-foreground">No bookings on file.</p>}<Button variant="outline" onClick={() => setHoursHistoryOpen(true)}>Hours history</Button></CardContent></Card>}
 
         {trainingQuery.isLoading ? <SectionSkeleton /> : shouldShowMemberSection(trainingQuery.data) && <Card><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Dumbbell className="h-5 w-5" />Coaching History</CardTitle></CardHeader><CardContent className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Field label="Current focus" value={(trainingQuery.data?.[0]?.focuses?.[0]?.snapshot as { name?: string } | undefined)?.name ?? trainingQuery.data?.[0]?.progress_summary} /><Field label="Latest session" value={dateLabel(trainingQuery.data?.[0]?.session_date)} /></div><div>{trainingQuery.data?.slice(0, 3).map((session) => <Link key={session.id} to={`/training/${session.id}`} className="block border-t py-3 text-sm hover:text-primary"><span>{dateLabel(session.session_date)}</span><span className="ml-2 text-muted-foreground">{session.drills || (session.libraryDrills[0]?.snapshot as { name?: string } | undefined)?.name || "Session notes"}</span></Link>)}</div></CardContent></Card>}
 
@@ -190,6 +201,7 @@ function Member360Content() {
 
         {bookingsQuery.isLoading ? <SectionSkeleton /> : <Card><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><MapPin className="h-5 w-5" />Engagement</CardTitle></CardHeader><CardContent className="grid grid-cols-2 gap-4"><Field label="Total visits" value={visits} /><Field label="Visit frequency" value={visits && monthsActive ? `${(visits / monthsActive).toFixed(1)} per month` : "—"} /></CardContent></Card>}
       </div>
+      {hoursHistoryOpen && <MemberHoursManager member={{ ...profile, hours_purchased: customerSummary?.hours_purchased ?? 0, hours_used: customerSummary?.hours_used ?? 0 }} mode="history" selectedCity={selectedCity} onClose={() => setHoursHistoryOpen(false)} />}
     </main>
   );
 }

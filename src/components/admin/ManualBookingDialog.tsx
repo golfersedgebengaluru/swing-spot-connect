@@ -46,9 +46,10 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   participantOf?: any | null; // when set, dialog adds a participant to this existing booking
   prefill?: CalendarSlot | null; // slot picked on the Bookings calendar
+  profileId?: string | null; // selected member from Adjust Hours
 }
 
-export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill }: Props) {
+export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill, profileId }: Props) {
 
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -106,6 +107,19 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
   }, [globalCity]);
 
   const isParticipantMode = !!participantOf;
+
+  useEffect(() => {
+    if (!open || !profileId || participantOf) return;
+    let cancelled = false;
+    supabase.from("profiles").select("id, user_id, display_name, email, phone, user_type, extended_hours_access").eq("id", profileId).maybeSingle().then(({ data, error }) => {
+      if (cancelled) return;
+      if (error || !data) { toast({ title: "Unable to select member", description: "Select the customer in Manual Booking.", variant: "destructive" }); return; }
+      setCustomerMode("existing");
+      setSelectedProfile(data);
+      setPaymentMode("hours");
+    });
+    return () => { cancelled = true; };
+  }, [open, profileId, participantOf, toast]);
 
   // Prefill slot fields from the parent booking when adding a participant.
   useEffect(() => {
@@ -423,6 +437,10 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
 
       // Invalidate all related queries
       queryClient.invalidateQueries({ queryKey: ["all_bookings"] });
+      queryClient.invalidateQueries({ queryKey: ["admin_all_users"] });
+      queryClient.invalidateQueries({ queryKey: ["admin_user_booking_history"] });
+      queryClient.invalidateQueries({ queryKey: ["member360"] });
+      queryClient.invalidateQueries({ queryKey: ["hours-booking-review"] });
       queryClient.invalidateQueries({ queryKey: ["my_bookings"] });
       queryClient.invalidateQueries({ queryKey: ["available_slots"] });
       queryClient.invalidateQueries({ queryKey: ["member_hours"] });

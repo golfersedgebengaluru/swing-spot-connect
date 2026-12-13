@@ -435,6 +435,13 @@
       "when": 1797081445515,
       "tag": "0061_corporate_billing_name_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797141748078,
+      "tag": "0062_booking_based_visits_and_safe_hours",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemberHoursManager } from "../MemberHoursManager";
+import { MemoryRouter } from "react-router-dom";
 
 // Adjust Hours is an hours-only correction tool: it must never ask for money.
 vi.mock("@/integrations/supabase/client", () => ({
@@ -19,6 +20,7 @@ vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "staff-
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/hooks/useMemberHours", () => ({ useHoursTransactions: () => ({ data: [], isLoading: false }) }));
 vi.mock("@/hooks/useNotificationEmail", () => ({ sendNotificationEmail: vi.fn() }));
+vi.mock("@/hooks/useBookings", () => ({ useAllCities: () => ({ data: ["Bangalore"] }) }));
 
 beforeAll(() => {
   const proto = Element.prototype as any;
@@ -40,9 +42,9 @@ const member = {
 function renderDialog() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <QueryClientProvider client={qc}>
-      <MemberHoursManager member={member as any} mode="adjust" selectedCity="Bangalore" onClose={vi.fn()} />
-    </QueryClientProvider>
+    <MemoryRouter><QueryClientProvider client={qc}>
+      <MemberHoursManager member={member} mode="adjust" selectedCity="Bangalore" onClose={vi.fn()} />
+    </QueryClientProvider></MemoryRouter>
   );
 }
 

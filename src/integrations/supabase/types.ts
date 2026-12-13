@@ -2392,6 +2392,8 @@ export type Database = {
       hours_transactions: {
         Row: {
           booking_id: string | null
+          booking_linked_at: string | null
+          booking_linked_by: string | null
           created_at: string
           created_by: string | null
           hours: number
@@ -2405,6 +2407,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           booking_id?: string | null
+          booking_linked_at?: string | null
+          booking_linked_by?: string | null
           created_at?: string
           created_by?: string | null
           hours: number
@@ -2417,6 +2421,8 @@ export type Database = {
         }
         Update: {
           booking_id?: string | null
+          booking_linked_at?: string | null
+          booking_linked_by?: string | null
           created_at?: string
           created_by?: string | null
           hours?: number
@@ -7314,6 +7320,18 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_adjust_member_hours: {
+        Args: {
+          _action: string
+          _city: string
+          _hours: number
+          _note: string
+          _profile_id: string
+          _reason: string
+          _request_id: string
+        }
+        Returns: Json
+      }
       admin_create_managed_team: {
         Args: {
           _caller: string
@@ -7346,6 +7364,14 @@ export type Database = {
           calendar_email: string
           city: string
         }[]
+      }
+      admin_hours_booking_review: {
+        Args: { _city?: string; _profile_id: string }
+        Returns: Json
+      }
+      admin_link_hours_booking: {
+        Args: { _booking_id: string; _transaction_id: string }
+        Returns: undefined
       }
       admin_list_legacy_team_invites: {
         Args: { _caller: string; _league_id: string }
