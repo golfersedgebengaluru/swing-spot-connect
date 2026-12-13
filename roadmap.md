@@ -1,5 +1,11 @@
 # Roadmap
 
+## Mobile pages and customer columns (13 December)
+- [x] Constrain shared table surfaces and admin page width; unpin customer columns on phones, retain adjacent actions, and provide a persistent horizontal scrollbar independent of device settings
+- [x] Constrain shared tabs, dialog height/width and report date filters for narrow screens; no reporting rules or records changed
+- [x] Isolated real shared-component browser checks at 320/375/768/1280px verified visible scrollbar click/keyboard movement, no page overflow and long-dialog scrolling; 20 existing staff regression tests passed. Accessible routes showed no phone-width document overflow; preview build OK
+- [ ] Full populated staff-page verification blocked: requester account shows Access Denied; no permissions or customer records changed. Updated frontend needs publishing
+
 ## Customer summary booking totals (13 December)
 - [x] Added lifetime past-confirmed booking total to the summary through the authorized report; retained parent deduplication and included non-member bookings without changing history
 - [x] 46 focused tests passed, including all-city/city totals, cancellation/future exclusions, parent deduplication, hours independence, pagination and city-scoped online reconciliation. Live count: Bengaluru 656, Chennai 807; deployed report verified; preview build OK

@@ -673,11 +673,11 @@ export function AdminAllUsersTab() {
           {totalUsers === 0 && <p className="text-center text-muted-foreground py-8">No users found.</p>}
           {totalUsers > 0 && (
             <div className="rounded-lg border bg-card overflow-hidden">
-              <Table>
+              <Table className="min-w-[1120px]">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent border-b border-border">
-                    <SortableHead label="User" sortKey="name" sort={sort} onSort={toggleSort} className="sticky left-0 z-20 w-[220px] min-w-[220px] max-w-[220px] bg-card text-[11px] uppercase tracking-wider text-muted-foreground font-medium" buttonClassName="pl-[44px]" />
-                    <TableHead className="sticky left-[220px] z-20 w-16 min-w-16 bg-card text-[11px] uppercase tracking-wider text-muted-foreground font-medium text-center">Actions</TableHead>
+                    <SortableHead label="User" sortKey="name" sort={sort} onSort={toggleSort} className="sm:sticky sm:left-0 z-20 w-[220px] min-w-[220px] max-w-[220px] bg-card text-[11px] uppercase tracking-wider text-muted-foreground font-medium" buttonClassName="pl-[44px]" />
+                    <TableHead className="sm:sticky sm:left-[220px] z-20 w-16 min-w-16 bg-card text-[11px] uppercase tracking-wider text-muted-foreground font-medium text-center">Actions</TableHead>
                     <SortableHead label="Membership type" sortKey="type" sort={sort} onSort={toggleSort} />
                     <SortableHead label="Hours · account" sortKey="hours" sort={sort} onSort={toggleSort} className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium text-center" buttonClassName="w-full justify-center" />
                     <SortableHead label="Points · account" sortKey="points" sort={sort} onSort={toggleSort} className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium text-center" buttonClassName="w-full justify-center" />
@@ -706,7 +706,7 @@ export function AdminAllUsersTab() {
                     return (
                       <TableRow key={u.id || u.user_id} className="border-b border-border/50 hover:bg-muted/30 transition-colors">
                         {/* User */}
-                        <TableCell className="sticky left-0 z-10 w-[220px] min-w-[220px] max-w-[220px] bg-card py-3">
+                        <TableCell className="sm:sticky sm:left-0 z-10 w-[220px] min-w-[220px] max-w-[220px] bg-card py-3">
                           <div className="flex items-center gap-3">
                             <div className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-medium shrink-0 ${avatarClass}`}>
                               {getInitials(u.display_name)}
@@ -726,7 +726,7 @@ export function AdminAllUsersTab() {
                         </TableCell>
 
                         {/* Actions */}
-                        <TableCell className="sticky left-[220px] z-10 w-16 min-w-16 bg-card py-3 text-center">
+                        <TableCell className="sm:sticky sm:left-[220px] z-10 w-16 min-w-16 bg-card py-3 text-center">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" aria-label={`Actions for ${u.display_name || u.email || "user"}`} title="Customer actions">

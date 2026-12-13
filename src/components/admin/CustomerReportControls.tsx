@@ -14,7 +14,7 @@ export function CustomerReportControls({ filters, onChange, report, exporting, o
 }) {
   const change = (key: keyof CustomerFilters, value: string) => onChange({ ...filters, [key]: value });
   return <section className="space-y-3 border-y border-border py-4">
-    <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto]">
+    <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] [&>div]:min-w-0 [&_input]:min-w-0 [&_input]:max-w-full">
       <div><Label>Customer report</Label><Select value={filters.preset} onValueChange={v => change("preset", v)}><SelectTrigger aria-label="Customer report"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All customers</SelectItem><SelectItem value="first-time">First-time visitors</SelectItem><SelectItem value="repeat">Repeat visitors</SelectItem><SelectItem value="inactive">Inactive · 60 days</SelectItem><SelectItem value="low-hours">Low hours · ≤1</SelectItem><SelectItem value="online">Online visitors</SelectItem><SelectItem value="renewal-opportunities">Renewal opportunities</SelectItem><SelectItem value="inactive-repeat">Inactive repeat customers</SelectItem></SelectContent></Select></div>
       <div><Label htmlFor="customer-from">From</Label><Input id="customer-from" type="date" value={filters.from} onChange={e => change("from", e.target.value)} max={filters.to || undefined} /></div>
       <div><Label htmlFor="customer-to">To</Label><Input id="customer-to" type="date" value={filters.to} onChange={e => change("to", e.target.value)} min={filters.from || undefined} /></div>

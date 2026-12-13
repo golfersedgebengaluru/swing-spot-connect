@@ -166,7 +166,7 @@ export default function Admin() {
             onSettingsClick={() => setActiveTab("settings")}
           />
 
-          <main className="flex-1 p-4 md:p-6">
+          <main className="min-w-0 w-full flex-1 p-3 sm:p-4 md:p-6 [&>div]:min-w-0">
             {activeTab === "dashboard" ? (
               <AdminDashboardTab onNavigate={setActiveTab} />
             ) : (
