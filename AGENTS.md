@@ -37,3 +37,4 @@
 
 - Billing attribution uses explicit customer/source links, never admin creators; unnamed corporate revenue uses explicit company billing evidence without member assignment; named non-member sales stay outside personal spend, with conflicts flagged and documents preserved.
 - Approved non-GST document corrections retain protected before-values separately from read-only reporting, and document/line writes reject nonzero GST so corrections cannot recur.
+- Account-completion checks are keyed to the signed-in identity, not refreshed User objects; clear completion on logout/account change and keep server-side eligibility checks authoritative, so browser focus cannot reopen completed prompts.

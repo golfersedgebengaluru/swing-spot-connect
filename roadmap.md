@@ -1,5 +1,11 @@
 # Roadmap
 
+## Repeated account check on browser focus (13 December)
+- [x] Reproduced three failures: same-account SIGNED_IN, TOKEN_REFRESHED and USER_UPDATED reopened completed check. Completion is now identity-keyed; account switches and sign-out/relogin still recheck
+- [x] Status errors and stalled requests now leave loading after 15 seconds, offer retry and fail closed; 26 focused tests passed, including timeout/retry and new-account cases
+- [x] Read global provider routes, Apple/phone ordering, staff role/access gates, parent approval page, shared server helper and booking/checkout/league enforcement call sites plus database eligibility/insert guards; no other focus-reset path found, no server permissions/settings/records changed
+- [x] Signed-in browser: one initial status request, three tab/focus cycles generated zero additional requests and no dialog/spinner. Requester's live preview also showed no dialog and zero added age requests on focus; preview build OK. Updated frontend needs publishing for the published site
+
 ## Aspirational unnamed ₹2,700 entry (13 December)
 - [x] Applied owner-approved corporate name to Chennai revenue referencing /1134; verified saved name and ₹2,700 amount with no individual identity or financial changes; did not fabricate the missing invoice
 - [x] Ten focused tests passed; existing named-sale reporting uses the saved name for non-member billing. Staff-screen verification remains blocked by available account access; no permissions changed

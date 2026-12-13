@@ -77,7 +77,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     email: "",
   });
   const [phoneMissing, setPhoneMissing] = useState(false);
-  const [ageConsentComplete, setAgeConsentComplete] = useState(false);
+  const [ageConsentCompletedFor, setAgeConsentCompletedFor] = useState<string | null>(null);
+  const [profileCheckedFor, setProfileCheckedFor] = useState<string | null>(null);
+  const userId = user?.id;
   const phoneCheckedRef = useRef<string | null>(null);
   const autoGiftFiredRef = useRef<Set<string>>(new Set());
   const hadSessionRef = useRef(false);
@@ -150,9 +152,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId || !user) {
+      setAgeConsentCompletedFor(null);
+      setProfileCheckedFor(null);
+      return;
+    }
 
-    setAgeConsentComplete(false);
+    setAgeConsentCompletedFor(null);
+    setProfileCheckedFor(null);
+    phoneCheckedRef.current = null;
     let cancelled = false;
 
     const runProfileChecks = async () => {
@@ -172,6 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const noPhone = await checkPhoneMissing(user);
       if (!cancelled) {
         setPhoneMissing(noPhone);
+        setProfileCheckedFor(user.id);
       }
     };
 
@@ -180,11 +189,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+    // Auth emits new User objects on focus/token refresh. Completion belongs to
+    // the signed-in identity, not the object reference; new logins still check.
+  }, [userId]);
 
   const signOut = async () => {
     setProfileCheck({ needed: false, displayName: "", email: "" });
     setPhoneMissing(false);
+    setAgeConsentCompletedFor(null);
+    setProfileCheckedFor(null);
     phoneCheckedRef.current = null;
     await supabase.auth.signOut();
   };
@@ -194,18 +207,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const handleAgeConsentComplete = useCallback(() => {
-    setAgeConsentComplete(true);
-  }, []);
+    if (userId) setAgeConsentCompletedFor(userId);
+  }, [userId]);
 
   // Keep account completion ordered: Apple details, mobile number, then age/consent.
   const showAppleModal = user && profileCheck.needed;
   const showPhoneModal = user && !profileCheck.needed && phoneMissing;
   const showAgeConsentModal = user && !profileCheck.needed && !phoneMissing &&
-    phoneCheckedRef.current === user.id && !ageConsentComplete;
+    profileCheckedFor === user.id && ageConsentCompletedFor !== user.id;
 
   return (
     <AuthContext.Provider
-      value={{ user, session, loading, profileIncomplete: profileCheck.needed || phoneMissing || (!!user && !ageConsentComplete), signOut }}
+      value={{ user, session, loading, profileIncomplete: profileCheck.needed || phoneMissing || (!!user && ageConsentCompletedFor !== user.id), signOut }}
     >
       {children}
       {showAppleModal && (

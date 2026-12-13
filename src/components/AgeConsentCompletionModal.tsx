@@ -39,17 +39,28 @@ export function AgeConsentCompletionModal({ open, onComplete }: AgeConsentComple
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
-    const { data, error: statusError } = await supabase.rpc("get_age_consent_status");
-    if (statusError) {
-      setError("We couldn't check your account status. Please retry; no member action has been enabled.");
-    } else {
-      const next = data as unknown as AgeConsentStatus;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        supabase.rpc("get_age_consent_status"),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Account check timed out")), 15_000);
+        }),
+      ]);
+      if (result.error || !result.data || typeof result.data !== "object" || Array.isArray(result.data)) {
+        throw new Error("Account status unavailable");
+      }
+      const next = result.data as unknown as AgeConsentStatus;
       setStatus(next);
       if (next.declared_adult !== null) setIsAdult(next.declared_adult);
       if (next.parent_email) setParentEmail(next.parent_email);
-      if (!next.needs_completion) onComplete();
+      if (next.needs_completion === false && next.can_use_member_features === true) onComplete();
+    } catch {
+      setError("We couldn't check your account status. Please retry; no member action has been enabled.");
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+      setLoading(false);
     }
-    setLoading(false);
   }, [onComplete]);
 
   useEffect(() => {
@@ -148,7 +159,7 @@ export function AgeConsentCompletionModal({ open, onComplete }: AgeConsentComple
             {status?.email_delivery_status === "failed" && (
               <p className="text-sm text-destructive">The email failed to send. Your request is saved; please resend it.</p>
             )}
-            {error && <p className="flex gap-2 text-sm text-destructive"><AlertCircle className="h-4 w-4 shrink-0" />{error}</p>}
+            {error && <><p className="flex gap-2 text-sm text-destructive"><AlertCircle className="h-4 w-4 shrink-0" />{error}</p><Button type="button" variant="outline" onClick={refresh}><RefreshCw className="mr-2 h-4 w-4" />Retry account check</Button></>}
             <Button className="w-full" onClick={resend} disabled={busy || !!resendWait}>
               {busy ? "Sending…" : resendWait ? "Please wait before resending" : "Resend consent email"}
             </Button>
@@ -189,7 +200,7 @@ export function AgeConsentCompletionModal({ open, onComplete }: AgeConsentComple
                 </div>
               )}
             </div>
-            {error && <p className="flex gap-2 text-sm text-destructive"><AlertCircle className="h-4 w-4 shrink-0" />{error}</p>}
+            {error && <><p className="flex gap-2 text-sm text-destructive"><AlertCircle className="h-4 w-4 shrink-0" />{error}</p><Button type="button" variant="outline" onClick={refresh}><RefreshCw className="mr-2 h-4 w-4" />Retry account check</Button></>}
             <Button type="submit" className="w-full" disabled={busy || loading}>
               {busy ? "Saving…" : isAdult === false && status?.state !== "approved" ? "Save and request consent" : "Continue"}
             </Button>

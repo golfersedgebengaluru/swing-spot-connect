@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AgeConsentCompletionModal } from "../AgeConsentCompletionModal";
 
@@ -124,5 +124,33 @@ describe("AgeConsentCompletionModal", () => {
     renderModal();
     expect((await screen.findByRole("button", { name: "Yes" })).closest("fieldset")?.disabled).toBe(true);
     expect(screen.getByText(/authorised correction is needed/)).toBeTruthy();
+  });
+
+  it("recovers from a thrown status request without enabling member actions", async () => {
+    mockRpc.mockRejectedValueOnce(new Error("Network failure")).mockResolvedValue({ data: allowed, error: null });
+    const onComplete = renderModal();
+    expect(await screen.findByText(/couldn't check your account status/)).toBeTruthy();
+    expect(onComplete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry account check" }));
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+  });
+
+  it("ends a stalled lookup after 15 seconds and stays closed to member actions", async () => {
+    vi.useFakeTimers();
+    try {
+      mockRpc.mockImplementation(() => new Promise(() => {}));
+      const onComplete = renderModal();
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      expect(screen.getByText(/couldn't check your account status/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Retry account check" })).toBeTruthy();
+      expect(onComplete).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("does not allow an incomplete or malformed status to bypass the check", async () => {
+    mockRpc.mockResolvedValue({ data: { needs_completion: false, can_use_member_features: false }, error: null });
+    const onComplete = renderModal();
+    await screen.findByRole("button", { name: "Continue" });
+    expect(onComplete).not.toHaveBeenCalled();
   });
 });

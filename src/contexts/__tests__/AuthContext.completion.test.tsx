@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AuthProvider } from "../AuthContext";
 
 const mockGetSession = vi.fn();
 const mockFrom = vi.fn();
+const mockOnAuthStateChange = vi.fn();
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -11,7 +12,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     functions: { invoke: vi.fn().mockResolvedValue({ data: {}, error: null }) },
     auth: {
       getSession: (...args: unknown[]) => mockGetSession(...args),
-      onAuthStateChange: vi.fn().mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } }),
+      onAuthStateChange: (...args: unknown[]) => mockOnAuthStateChange(...args),
       signOut: vi.fn(),
     },
   },
@@ -24,7 +25,7 @@ vi.mock("@/components/PhoneCompletionModal", () => ({
   PhoneCompletionModal: () => <div data-testid="phone-step" />,
 }));
 vi.mock("@/components/AgeConsentCompletionModal", () => ({
-  AgeConsentCompletionModal: () => <div data-testid="age-step" />,
+  AgeConsentCompletionModal: ({ onComplete }: { onComplete: () => void }) => <button data-testid="age-step" onClick={onComplete}>Complete age check</button>,
 }));
 
 function queryReturning(data: Record<string, unknown>) {
@@ -38,6 +39,7 @@ function queryReturning(data: Record<string, unknown>) {
 describe("AuthContext completion ordering", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockOnAuthStateChange.mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } });
     mockFrom.mockReturnValue(queryReturning({ phone: "+919999999999", display_name: "Test Member", email: "member@example.com" }));
   });
 
@@ -67,5 +69,38 @@ describe("AuthContext completion ordering", () => {
     expect(await screen.findByTestId("apple-step")).toBeTruthy();
     expect(screen.queryByTestId("phone-step")).toBeNull();
     expect(screen.queryByTestId("age-step")).toBeNull();
+  });
+
+  it.each(["SIGNED_IN", "TOKEN_REFRESHED", "USER_UPDATED"])("does not repeat completed checks on same-account %s events", async (event) => {
+    const user = { id: "same-account", app_metadata: { provider: "email" }, identities: [] };
+    mockGetSession.mockResolvedValue({ data: { session: { user } } });
+    render(<AuthProvider><div /></AuthProvider>);
+    fireEvent.click(await screen.findByTestId("age-step"));
+    expect(screen.queryByTestId("age-step")).toBeNull();
+    const checks = mockFrom.mock.calls.length;
+    const callback = mockOnAuthStateChange.mock.calls[0]?.[0];
+    await act(async () => { callback(event, { user: { ...user } }); });
+    expect(screen.queryByTestId("age-step")).toBeNull();
+    expect(mockFrom).toHaveBeenCalledTimes(checks);
+  });
+
+  it("requires a new check when switching accounts", async () => {
+    mockGetSession.mockResolvedValue({ data: { session: { user: { id: "first", app_metadata: {}, identities: [] } } } });
+    render(<AuthProvider><div /></AuthProvider>);
+    fireEvent.click(await screen.findByTestId("age-step"));
+    const callback = mockOnAuthStateChange.mock.calls[0]?.[0];
+    await act(async () => { callback("SIGNED_IN", { user: { id: "second", app_metadata: {}, identities: [] } }); });
+    await waitFor(() => expect(screen.getByTestId("age-step")).toBeTruthy());
+  });
+
+  it("requires a fresh check after signing out and back into the same account", async () => {
+    const user = { id: "same-account", app_metadata: {}, identities: [] };
+    mockGetSession.mockResolvedValue({ data: { session: { user } } });
+    render(<AuthProvider><div /></AuthProvider>);
+    fireEvent.click(await screen.findByTestId("age-step"));
+    const callback = mockOnAuthStateChange.mock.calls[0]?.[0];
+    await act(async () => { callback("SIGNED_OUT", null); });
+    await act(async () => { callback("SIGNED_IN", { user }); });
+    expect(await screen.findByTestId("age-step")).toBeTruthy();
   });
 });
