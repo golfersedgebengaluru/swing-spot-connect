@@ -1,5 +1,10 @@
 # Roadmap
 
+## Customer summary booking totals (13 December)
+- [x] Added lifetime past-confirmed booking total to the summary through the authorized report; retained parent deduplication and included non-member bookings without changing history
+- [x] 46 focused tests passed, including all-city/city totals, cancellation/future exclusions, parent deduplication, hours independence, pagination and city-scoped online reconciliation. Live count: Bengaluru 656, Chennai 807; deployed report verified; preview build OK
+- [ ] Visual staff-page verification blocked: available signed-in account shows Access Denied; no permissions changed. Updated summary needs publishing
+
 ## Repeated account check on browser focus (13 December)
 - [x] Reproduced three failures: same-account SIGNED_IN, TOKEN_REFRESHED and USER_UPDATED reopened completed check. Completion is now identity-keyed; account switches and sign-out/relogin still recheck
 - [x] Status errors and stalled requests now leave loading after 15 seconds, offer retry and fail closed; 26 focused tests passed, including timeout/retry and new-account cases

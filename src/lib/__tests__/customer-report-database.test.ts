@@ -43,13 +43,45 @@ beforeAll(async () => {
   await db.exec(readFileSync("drizzle/migrations/0010_customer_total_visits_and_invoice_evidence.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0011_customer_report_date_and_display_alignment.sql", "utf8"));
   await db.exec(readFileSync("src/test/reports/booking-based-visits.sql", "utf8").split("ALTER TABLE")[0]);
+  await db.exec(readFileSync("src/test/reports/customer-summary-booking-total.sql", "utf8"));
 }, 30000);
 afterAll(async () => { await db?.close(); });
 async function report(args = "_city=>'Bengaluru', _as_of=>'2026-10-30 06:00Z'") {
-  const result = await db.query<{ result: { rows: Array<Record<string, any>>; total: number; reconciliation: { linked: number } } }>(`SELECT customer_report(${args}) AS result`);
+  const result = await db.query<{ result: { rows: Array<Record<string, any>>; total: number; total_bookings_to_date: number; reconciliation: { linked: number; completed_online: number } } }>(`SELECT customer_report(${args}) AS result`);
   return result.rows[0].result;
 }
 describe("customer reporting database rules", () => {
+  it("returns the lifetime booking total independently of dates, search and pagination", async () => {
+    const result = await report("_city=>'Bengaluru',_from=>'2026-10-01',_search=>'no match',_limit=>1,_offset=>1,_as_of=>'2026-10-30Z'");
+    expect(result.rows).toEqual([]);
+    expect(result.total_bookings_to_date).toBe(1);
+  });
+  it("counts bookings in their facility city including non-members and excludes cancelled and future bookings", async () => {
+    await db.exec(`INSERT INTO bookings VALUES
+      ('00000000-0000-0000-0000-000000000091',null,null,'2026-08-01 10:00Z','confirmed','immediate',null,'Chennai',null),
+      ('00000000-0000-0000-0000-000000000092','${guest}',null,'2026-08-02 10:00Z','cancelled','immediate',null,'Bengaluru',null),
+      ('00000000-0000-0000-0000-000000000093','${guest}',null,'2026-11-01 10:00Z','confirmed','immediate',null,'Chennai',null);
+      INSERT INTO pending_guest_bookings VALUES('chennai-order','completed','Chennai','2026-08-01 10:00Z',null,null);`);
+    try {
+      expect((await report()).total_bookings_to_date).toBe(1);
+      const chennai = await report("_city=>'Chennai',_as_of=>'2026-10-30Z'");
+      expect(chennai.total_bookings_to_date).toBe(1);
+      expect(chennai.reconciliation.completed_online).toBe(1);
+      expect(chennai.reconciliation.linked).toBe(0);
+      const all = await report("_as_of=>'2026-10-30Z'");
+      expect(all.total_bookings_to_date).toBe(2);
+      expect(all.reconciliation.completed_online).toBe(2);
+      expect(all.reconciliation.linked).toBe(1);
+      expect((await report()).reconciliation.completed_online).toBe(1);
+    } finally {
+      await db.exec(`DELETE FROM bookings WHERE id IN ('00000000-0000-0000-0000-000000000091','00000000-0000-0000-0000-000000000092','00000000-0000-0000-0000-000000000093'); DELETE FROM pending_guest_bookings WHERE razorpay_order_id='chennai-order';`);
+    }
+  });
+  it("deduplicates parent bookings without deriving totals from hours", async () => {
+    await db.exec(`INSERT INTO bookings VALUES('${blank}','${guest}','${booking}','2026-08-31 11:00Z','confirmed','deferred',null,'Bengaluru',null); INSERT INTO hours_transactions VALUES('${guest}','${booking}','${blank}');`);
+    try { expect((await report()).total_bookings_to_date).toBe(1); }
+    finally { await db.exec(`DELETE FROM bookings WHERE id='${blank}'; DELETE FROM hours_transactions WHERE id='${blank}';`); }
+  });
   it("keeps blank-city non-visitors outside Bengaluru", async () => { expect((await report()).rows.map(r => r.id)).toEqual([guest]); });
   it("subtracts a signed refund once", async () => { expect((await report()).rows[0].lifetime_spend).toEqual({ INR: 800 }); });
   it("uses business revenue dates for period spend", async () => { expect((await report("_city=>'Bengaluru',_from=>'2026-09-01',_to=>'2026-09-30',_as_of=>'2026-10-30Z'")).rows[0].period_spend).toEqual({ INR: -200 }); });

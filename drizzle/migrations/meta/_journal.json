@@ -442,6 +442,13 @@
       "when": 1797141748078,
       "tag": "0062_booking_based_visits_and_safe_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797159855382,
+      "tag": "0063_customer_summary_booking_total",
+      "breakpoints": true
     }
   ]
 }

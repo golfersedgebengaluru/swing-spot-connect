@@ -6,6 +6,7 @@
 - Use transactional authorized operations for corporate registration and membership edits; linked training sessions inherit booking attribution and are not separate billable sessions.
 - Preserve pre-registration memberships during existing email-claim merges with a profile-delete compatibility trigger; never introduce a second editable membership source.
 - Customer directory, Member360 and lifetime finance summaries use the same authorized read-only customer-report operation; signed ledger totals and qualifying visit rules must not be duplicated in presentation code.
+- Customer-summary lifetime booking totals come from the same authorized report and shared visit predicate across all bookings in its city scope, including non-members; never sum paginated customer rows or convert hours into bookings.
 - Customer Finance lists invoice documents only; keep booking and advance histories separate, and never derive lifetime spend from displayed documents.
 - Customer reporting uses explicit booking/payment identity links and separates personal revenue from corporate activity; unknown provenance remains unknown rather than being inferred from gateway or contact similarity.
 - Customer reporting recognizes paid invoices linked through booking revenue and resolves invoice/hours customer identities without duplicating ledger amounts; directory visits/spend and sorting use the same explicit date range within top-level city scope, defaulting to all activity. Date bounds do not redefine the report's as-of cutoff or current account balances.

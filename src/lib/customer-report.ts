@@ -13,6 +13,7 @@ export type CustomerRow = {
 };
 export type CustomerReport = {
   rows: CustomerRow[]; total: number; as_of: string; cities: string[]; timezone: string;
+  total_bookings_to_date?: number;
   reconciliation: { completed_online: number; linked: number; ambiguous: number; missing_contact: number; needs_review: number };
   unlinked_revenue: number; missing_revenue_date: number;
   missing_tax_data?: number; spend_tax_basis?: "exclusive";
