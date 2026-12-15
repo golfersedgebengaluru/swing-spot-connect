@@ -1,5 +1,10 @@
 # Roadmap
 
+## Three selected policy/storage security findings (15 December)
+- [x] Restrict legal-policy reads to published terms/privacy while preserving staff management
+- [x] Restrict league/sponsor file listing to owners and existing authorized staff; keep public image URLs and write permissions unchanged
+- [x] 21 focused regressions passed; applied rules verified live; anonymous lists return no files, all three published policy versions remain readable, and existing images from both buckets still load. Basic re-scan reports no findings; preview build OK; only the three selected finding statuses updated
+
 ## Mobile pages and customer columns (13 December)
 - [x] Constrain shared table surfaces and admin page width; unpin customer columns on phones, retain adjacent actions, and provide a persistent horizontal scrollbar independent of device settings
 - [x] Constrain shared tabs, dialog height/width and report date filters for narrow screens; no reporting rules or records changed

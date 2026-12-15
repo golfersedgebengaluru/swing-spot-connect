@@ -449,6 +449,13 @@
       "when": 1797159855382,
       "tag": "0063_customer_summary_booking_total",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797320036836,
+      "tag": "0064_restrict_selected_policy_and_storage_reads",
+      "breakpoints": true
     }
   ]
 }

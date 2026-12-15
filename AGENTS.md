@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Public league/sponsor image delivery uses public URLs, while Storage API reads are owner- or existing-staff-scoped; published legal-policy history remains readable without exposing future publications or internal slugs.
+
 - Shared tables use one Radix horizontal scroll viewport with an always-visible top scrollbar; customer identity/action columns pin only above phone widths, so pinned columns cannot obscure mobile data.
 
 - Build GSTR-1 HSN totals and audit breakdowns from one pure invoice-line projection; keep reporting read-only so historical invoice values cannot be overwritten.
