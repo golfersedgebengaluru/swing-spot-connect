@@ -18,6 +18,7 @@ beforeAll(async()=>{
     CREATE FUNCTION get_next_invoice_number(text,uuid,text,int,text) RETURNS text LANGUAGE plpgsql AS $$ DECLARE n int; BEGIN UPDATE test_numbers SET n=test_numbers.n+1 RETURNING test_numbers.n INTO n; RETURN $3||'/'||n; END $$;
     CREATE FUNCTION record_revenue(p_source_ref text,p_transaction_type text,p_amount numeric,p_description text,p_city text DEFAULT NULL,p_currency text DEFAULT NULL,p_user_id uuid DEFAULT NULL,p_booking_id uuid DEFAULT NULL,p_product_id uuid DEFAULT NULL,p_hours_transaction_id uuid DEFAULT NULL,p_gateway_name text DEFAULT NULL,p_revenue_date date DEFAULT NULL,p_guest_name text DEFAULT NULL,p_guest_email text DEFAULT NULL,p_metadata jsonb DEFAULT '{}') RETURNS uuid LANGUAGE plpgsql AS $$ DECLARE r uuid; BEGIN IF p_amount=0 THEN RETURN NULL; END IF; INSERT INTO revenue_transactions(source_ref,transaction_type,amount,description,city,user_id,gateway_name,revenue_date,metadata) VALUES(p_source_ref,p_transaction_type,p_amount,p_description,p_city,p_user_id,p_gateway_name,p_revenue_date,p_metadata) RETURNING id INTO r; RETURN r; END $$;`);
   for(const file of ["0014_restrict_legacy_cancellation_and_restore_staff_assignment.sql","0015_atomic_manual_invoice_operations.sql","0016_correct_atomic_invoice_recycling.sql","0023_void_offline_revenue_on_invoice_delete.sql"]) await db.exec(readFileSync(`drizzle/migrations/${file}`,"utf8"));
+  await db.exec(readFileSync("src/test/reports/manual-invoice-existing-booking.sql", "utf8"));
 },30000);
 afterAll(async()=>db?.close());
 beforeEach(async()=>{
@@ -26,15 +27,54 @@ beforeEach(async()=>{
     INSERT INTO financial_years(id,label,start_date,end_date,is_active) VALUES('${admin}','2026-27','2026-04-01','2027-03-31',true);
     INSERT INTO bays(id,city,name) VALUES('${admin}','Bengaluru','Bay 1');`);
 });
-async function create(total=1250,booking=true){
+async function create(total=1250,booking=true,existingBookingId?:string){
   const invoice={city:"Bengaluru",customer_name:"Member",customer_user_id:member,invoice_date:"2026-08-02",invoice_type:"invoice",invoice_category:booking?"booking":"purchase",subtotal:total,cgst_total:0,sgst_total:0,igst_total:0,total,amount_paid:total,payment_status:"paid",discount_value:0,discount_amount:0};
   const lines=[{item_name:"Session",item_type:"service",quantity:1,unit_price:total,gst_rate:0,cgst_amount:0,sgst_amount:0,igst_amount:0,line_total:total,sort_order:0}];
-  const bk=booking?{user_id:member,bay_id:admin,start_time:"2026-11-08T06:30:00Z",end_time:"2026-11-08T08:30:00Z",duration_minutes:120}:null;
+  const bk=booking?{user_id:member,bay_id:admin,start_time:"2026-11-08T06:30:00Z",end_time:"2026-11-08T08:30:00Z",duration_minutes:120,existing_booking_id:existingBookingId,session_type:"coaching",coach_name:"Coach"}:null;
   return db.query("SELECT create_manual_invoice_atomic($1,$2,$3,$4,false) result",[id,JSON.stringify(invoice),JSON.stringify(lines),bk?JSON.stringify(bk):null]);
 }
 async function remove(){return db.query("SELECT delete_invoice_atomic($1)",[id]);}
 async function state(){return (await db.query(`SELECT (SELECT count(*)::int FROM invoices) invoices,(SELECT count(*)::int FROM invoice_line_items) lines,(SELECT count(*)::int FROM revenue_transactions WHERE status='confirmed') sales,(SELECT count(*)::int FROM bookings WHERE status='confirmed') bookings,(SELECT count(*)::int FROM recycled_invoice_numbers) recycled,(SELECT n FROM test_numbers) sequence`)).rows[0];}
 describe("transactional invoice operations",()=>{
+  async function existing() {
+    await db.exec(`INSERT INTO bookings(id,user_id,city,bay_id,start_time,end_time,duration_minutes,status,session_type,note,invoice_id) VALUES('${staff}','${member}','Bengaluru','${admin}','2026-11-08T06:30:00Z','2026-11-08T08:30:00Z',120,'confirmed','practice','Original paid booking','${admin}');`);
+    return (await db.query("SELECT to_jsonb(b) booking FROM bookings b")).rows[0];
+  }
+  it("links a ₹1,250 coaching add-on once without changing the original booking, invoice link or visit", async()=>{
+    const original = await existing();
+    await create(1250,true,staff); await create(1250,true,staff);
+    expect(await state()).toMatchObject({invoices:1,lines:1,sales:1,bookings:1,sequence:42});
+    expect((await db.query("SELECT to_jsonb(b) booking FROM bookings b")).rows[0]).toEqual(original);
+    expect((await db.query("SELECT booking_id,metadata->>'invoice_session_type' session FROM revenue_transactions")).rows[0]).toEqual({booking_id:staff,session:"coaching"});
+    await remove();
+    expect((await db.query("SELECT to_jsonb(b) booking FROM bookings b")).rows[0]).toEqual(original);
+    expect(await state()).toMatchObject({invoices:0,sales:0,bookings:1});
+  });
+  it("still refuses duplicates without an explicit booking link",async()=>{
+    await existing(); const before=await state();
+    await expect(create()).rejects.toThrow("already exists"); expect(await state()).toEqual(before);
+  });
+  it("accepts the same customer's profile ID and sign-in ID without changing booking ownership",async()=>{
+    await existing(); await db.exec(`INSERT INTO profiles(id,user_id) VALUES('${id}','${member}'); UPDATE bookings SET user_id='${id}';`);
+    await create(1250,true,staff); expect(await state()).toMatchObject({bookings:1,sales:1});
+  });
+  it("permits coaching within a longer existing session without creating another visit",async()=>{
+    await existing(); await db.exec("UPDATE bookings SET start_time='2026-11-08T05:30:00Z',end_time='2026-11-08T09:30:00Z',duration_minutes=240");
+    await create(1250,true,staff); expect(await state()).toMatchObject({bookings:1,sales:1});
+  });
+  for (const change of ["status='cancelled'", "status='pending'", "status='completed'", `user_id='${admin}'`, "city='Chennai'", `bay_id='${member}'`, "end_time='2026-11-08T07:30:00Z'"]) {
+    it(`refuses a stale or mismatched link (${change}) before any financial write`,async()=>{
+      await existing(); await db.exec(`UPDATE bookings SET ${change}`); const before=await state();
+      await expect(create(1250,true,staff)).rejects.toThrow("no longer matches"); expect(await state()).toEqual(before);
+    });
+  }
+  it("rolls back an add-on failure without changing the original booking",async()=>{
+    const original=await existing(); const before=await state();
+    await db.exec("CREATE TRIGGER fail BEFORE INSERT ON invoice_line_items FOR EACH ROW EXECUTE FUNCTION injected_failure()");
+    try { await expect(create(1250,true,staff)).rejects.toThrow("Injected failure"); expect(await state()).toEqual(before); }
+    finally { await db.exec("DROP TRIGGER fail ON invoice_line_items"); }
+    expect((await db.query("SELECT to_jsonb(b) booking FROM bookings b")).rows[0]).toEqual(original);
+  });
   it("commits one ₹1,250 invoice, ledger entry and attributed booking, retaining August 2 business date",async()=>{
     await create(); expect(await state()).toEqual({invoices:1,lines:1,sales:1,bookings:1,recycled:0,sequence:42});
     expect((await db.query("SELECT amount,revenue_date::text FROM revenue_transactions")).rows[0]).toEqual({amount:"1250",revenue_date:"2026-08-02"});

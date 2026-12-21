@@ -1,5 +1,11 @@
 # Roadmap
 
+## Invoice add-on linked to an existing booking (21 December)
+- [x] Offer an explicit matching confirmed-booking link by customer identity, city, bay and contained timeslot; changing the customer or slot clears the choice
+- [x] Extend the existing authorized atomic invoice writer with revalidated booking links, retaining original booking/invoice/hours and one visit; keep add-on coaching details on the new revenue entry for invoice display
+- [x] 67 focused invoice, booking-link, membership and duplicate-protection tests passed. Desktop/375px simulated staff browser verified selection, slot-change reset and one ₹1,250 coaching submission. Live function and unchanged authorization verified; preview build OK; no customer records created or changed
+- [ ] Real staff invoice save remains unverified: requester's signed-in preview account shows Access Denied. Updated frontend needs publishing
+
 ## Three selected policy/storage security findings (15 December)
 - [x] Restrict legal-policy reads to published terms/privacy while preserving staff management
 - [x] Restrict league/sponsor file listing to owners and existing authorized staff; keep public image URLs and write permissions unchanged

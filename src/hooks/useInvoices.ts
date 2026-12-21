@@ -175,7 +175,7 @@ export function useInvoiceWithItems(invoiceId: string | null) {
       let booking: any = null;
       if (invoice.invoice_category === "booking" && invoice.revenue_transaction_id) {
         const { data: revTxn } = await supabase.from("revenue_transactions")
-          .select("booking_id")
+          .select("booking_id, metadata")
           .eq("id", invoice.revenue_transaction_id)
           .maybeSingle();
         if (revTxn?.booking_id) {
@@ -192,7 +192,15 @@ export function useInvoiceWithItems(invoiceId: string | null) {
                 .maybeSingle();
               bayName = bay?.name || null;
             }
-            booking = { ...bookingData, bay_name: bayName };
+            const metadata = revTxn.metadata && typeof revTxn.metadata === "object" && !Array.isArray(revTxn.metadata)
+              ? revTxn.metadata : {};
+            booking = {
+              ...bookingData, bay_name: bayName,
+              ...(metadata.existing_booking_link === true ? {
+                session_type: typeof metadata.invoice_session_type === "string" ? metadata.invoice_session_type : bookingData.session_type,
+                coach_name: typeof metadata.invoice_coach_name === "string" ? metadata.invoice_coach_name : null,
+              } : {}),
+            };
           }
         }
       }
@@ -241,6 +249,7 @@ export interface CreateInvoiceParams {
   bookingSessionType?: string;
   bookingCoachName?: string;
   bookingUserId?: string;
+  existingBookingId?: string;
 }
 
 export function useCreateInvoice() {
@@ -280,6 +289,7 @@ export function useCreateInvoice() {
         const start = new Date(`${params.bookingDate}T${params.bookingStartTime}:00`);
         const end = new Date(`${params.bookingDate}T${params.bookingEndTime}:00`);
         bookingPayload = {
+          existing_booking_id: params.existingBookingId || null,
           user_id: params.bookingUserId || params.customerUserId || null,
           start_time: start.toISOString(), end_time: end.toISOString(),
           duration_minutes: Math.max(Math.round((end.getTime() - start.getTime()) / 60000), 0),

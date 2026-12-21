@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { Plus, Trash2, Loader2, Search, CheckCircle, XCircle, CalendarIcon, Wall
 import { useToast } from "@/hooks/use-toast";
 import { useCreateInvoice, useGstProfile } from "@/hooks/useInvoices";
 import { useOfflinePaymentMethods } from "@/hooks/useOfflinePaymentMethods";
+import { useInvoiceBookingMatches } from "@/hooks/useInvoiceBookingMatches";
 import { useDefaultCurrency } from "@/hooks/useCurrency";
 import { useAdvanceBalance, useDrawdownAdvance } from "@/hooks/useAdvanceAccount";
 import { invoiceLinesMissingTaxCode } from "@/lib/tax-codes";
@@ -132,6 +133,16 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
 
   // Advance balance
   const effectiveCustomerId = customerUserId || customerProfileId;
+  const bookingScope = JSON.stringify([city, customerUserId, customerProfileId, bookingBayId, bookingDate, bookingStartTime, bookingEndTime]);
+  const [bookingLink, setBookingLink] = useState<{ scope: string; id: string } | null>(null);
+  useEffect(() => { setBookingLink(null); }, [bookingScope]);
+  const bookingMatches = useInvoiceBookingMatches({
+    enabled: open && invoiceCategory === "booking", city, userId: customerUserId, profileId: customerProfileId,
+    bayId: bookingBayId, date: bookingDate ? format(bookingDate, "yyyy-MM-dd") : undefined,
+    start: bookingStartTime, end: bookingEndTime,
+  });
+  const existingBookingId = bookingLink?.scope === bookingScope && bookingMatches.data?.some((b) => b.id === bookingLink.id)
+    ? bookingLink.id : undefined;
   const { data: advanceBalance } = useAdvanceBalance(effectiveCustomerId);
   const drawdownAdvance = useDrawdownAdvance();
   const [advanceDrawdown, setAdvanceDrawdown] = useState<number>(0);
@@ -291,6 +302,10 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
     }
 
     try {
+      if (invoiceCategory === "booking" && bookingMatches.data?.length && !existingBookingId) {
+        toast({ title: "Select the existing booking", description: "Link this add-on invoice to the booking shown in Booking Details.", variant: "destructive" });
+        return;
+      }
       const invoice = await createInvoice.mutateAsync({
         customerUserId: customerUserId || customerProfileId || undefined,
         customerName,
@@ -324,6 +339,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
         bookingSessionType: invoiceCategory === "booking" ? sessionType : undefined,
         bookingCoachName: invoiceCategory === "booking" && sessionType === "coaching" ? coachName : undefined,
         bookingUserId: customerUserId || customerProfileId || undefined,
+        existingBookingId: invoiceCategory === "booking" ? existingBookingId : undefined,
       });
 
       // Process advance drawdown if applicable
@@ -341,6 +357,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
       onOpenChange(false);
       resetForm();
     } catch (err: any) {
+      if (invoiceCategory === "booking") void bookingMatches.refetch();
       toast({ title: "Error", description: err.message, variant: "destructive" });
     }
   };
@@ -368,6 +385,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
     setBookingStartTime("10:00");
     setBookingEndTime("11:00");
     setBookingBayId("");
+    setBookingLink(null);
     setSessionType("practice");
     setCoachName("");
     setAdvanceDrawdown(0);
@@ -377,14 +395,14 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) resetForm(); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="min-w-0 max-h-[85dvh] overflow-y-auto sm:max-w-2xl [&>div]:min-w-0">
         <DialogHeader>
           <DialogTitle>Create Invoice</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6 [&_input]:min-w-0 [&_.grid>div]:min-w-0">
           {/* ── Invoice Date & Category ── */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label className="text-sm font-medium">Invoice Date</Label>
               <Popover>
@@ -437,7 +455,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
               <Separator />
               <div className="space-y-3">
                 <h3 className="text-sm font-medium text-foreground">Booking Details</h3>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <Label className="text-xs">Booking Date *</Label>
                     <Popover>
@@ -476,14 +494,14 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
                   </div>
                   <div>
                     <Label className="text-xs">Start Time</Label>
-                    <Input type="time" value={bookingStartTime} onChange={(e) => setBookingStartTime(e.target.value)} className="mt-1" />
+                    <Input aria-label="Start Time" type="time" value={bookingStartTime} onChange={(e) => setBookingStartTime(e.target.value)} className="mt-1" />
                   </div>
                   <div>
                     <Label className="text-xs">End Time</Label>
-                    <Input type="time" value={bookingEndTime} onChange={(e) => setBookingEndTime(e.target.value)} className="mt-1" />
+                    <Input aria-label="End Time" type="time" value={bookingEndTime} onChange={(e) => setBookingEndTime(e.target.value)} className="mt-1" />
                   </div>
                   {sessionType === "coaching" && (
-                    <div className="col-span-2">
+                    <div className="sm:col-span-2">
                       <Label className="text-xs">Coach Name {isCoachNameRequired ? "*" : "(optional)"}</Label>
                       <Input
                         placeholder="Enter coach name"
@@ -493,7 +511,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
                       />
                     </div>
                   )}
-                  <div className="col-span-2">
+                  <div className="sm:col-span-2">
                     <Label className="text-xs">Bay (optional)</Label>
                     <Select value={bookingBayId} onValueChange={setBookingBayId}>
                       <SelectTrigger className="mt-1"><SelectValue placeholder="Select bay" /></SelectTrigger>
@@ -505,6 +523,28 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
                     </Select>
                   </div>
                 </div>
+                {bookingMatches.isFetching && <p className="text-sm text-muted-foreground">Checking for an existing booking…</p>}
+                {bookingMatches.isError && (
+                  <div className="text-sm text-destructive">
+                    Could not check existing bookings.
+                    <Button type="button" variant="outline" size="sm" onClick={() => void bookingMatches.refetch()}>Retry booking check</Button>
+                  </div>
+                )}
+                {!!bookingMatches.data?.length && (
+                  <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
+                    <h4 className="text-sm font-medium">Existing booking for this timeslot</h4>
+                    <p className="text-sm text-muted-foreground">Link this invoice for add-on coaching or services. The original booking, invoice and hours stay unchanged; no extra visit is created.</p>
+                    {bookingMatches.data.map((booking) => (
+                      <div key={booking.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm">{format(new Date(booking.start_time), "d MMM yyyy, HH:mm")}–{format(new Date(booking.end_time), "HH:mm")} · {booking.session_type}</span>
+                        <Button type="button" size="sm" variant={existingBookingId === booking.id ? "default" : "outline"}
+                          onClick={() => setBookingLink({ scope: bookingScope, id: booking.id })}>
+                          {existingBookingId === booking.id ? "Booking linked" : "Link to this booking"}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -537,7 +577,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
                 </div>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs">Name *</Label>
                 <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} className="mt-1" />
@@ -629,7 +669,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
             </div>
 
             {lineItems.length > 0 && (
-              <div className="overflow-x-auto rounded-lg border border-border">
+              <div className="min-w-0 max-w-full overflow-x-auto rounded-lg border border-border">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-muted/50 border-b border-border">
@@ -709,7 +749,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
           {lineItems.length > 0 && (
             <div className="space-y-2">
               <Label className="text-sm font-medium">Discount</Label>
-              <div className="grid grid-cols-[160px_1fr] gap-3">
+              <div className="grid min-w-0 grid-cols-1 sm:grid-cols-[160px_minmax(0,1fr)] gap-3">
                 <Select value={discountType} onValueChange={(v) => setDiscountType(v as any)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -774,7 +814,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
                     Customer Advance Balance: {currency.format(advanceBalance ?? 0)}
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3 items-end">
+                <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                   <div>
                     <Label className="text-xs">Draw down from advance</Label>
                     <Input
@@ -809,7 +849,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
           )}
 
           {/* ── Payment Method & Status ── */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Payment Method</Label>
               <Select value={paymentMethod} onValueChange={setPaymentMethod}>
@@ -854,7 +894,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
               </Button>
             </div>
             {paymentStatus === "partial" && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs">Amount Paid</Label>
                   <Input
@@ -875,7 +915,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Due Date</Label>
               <Popover>
