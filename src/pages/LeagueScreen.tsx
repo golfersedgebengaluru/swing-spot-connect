@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Trophy, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatLeagueVsPar } from "@/lib/league-score-format";
 import type { LeaderboardEntry, LeaderboardResponse, LeagueCity } from "@/types/league";
 
 const FUNCTION_NAME = "league-service";
@@ -62,9 +63,7 @@ export function useLeagueScreenLeaderboard(leagueId: string | null, leagueCityId
 }
 
 function formatVsPar(v: number | undefined | null) {
-  if (v === undefined || v === null || Number.isNaN(v)) return "—";
-  if (v === 0) return "E";
-  return v > 0 ? `+${v}` : `${v}`;
+  return formatLeagueVsPar(v);
 }
 
 function vsParClass(v: number | undefined | null) {

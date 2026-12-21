@@ -1,3 +1,4 @@
+import { formatLeagueScore } from "@/lib/league-score-format";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
@@ -121,7 +122,7 @@ export function AdminScoreEditActions({ leagueId, score, numHoles }: Props) {
               </div>
               <div className="flex items-center justify-between rounded border p-3 bg-muted/40">
                 <span className="text-sm font-medium">Total</span>
-                <span className="text-lg font-bold">{total}</span>
+                <span className="text-lg font-bold">{formatLeagueScore(total)}</span>
               </div>
               <div>
                 <Label htmlFor="edit-reason">Reason for edit (required, logged for audit)</Label>

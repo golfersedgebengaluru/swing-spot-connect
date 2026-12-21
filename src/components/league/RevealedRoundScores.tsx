@@ -1,3 +1,4 @@
+import { formatLeagueScore } from "@/lib/league-score-format";
 import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -202,7 +203,7 @@ export function RevealedRoundScores({
                             diff !== null && diff < 0 ? "text-green-600" : diff !== null && diff > 0 ? "text-destructive" : ""
                           }`}
                         >
-                          <div>{v ?? "—"}</div>
+                          <div>{formatLeagueScore(v)}</div>
                           {showPoints && p > 0 && v ? (
                             <div className="text-[9px] text-muted-foreground font-normal leading-none mt-0.5">
                               {formatPoints(holePts)}
@@ -211,13 +212,13 @@ export function RevealedRoundScores({
                         </TableCell>
                       );
                     })}
-                    <TableCell className="text-center text-xs font-semibold">{r.gross || "—"}</TableCell>
-                    <TableCell className="text-center text-xs">{r.hiddenSum || "—"}</TableCell>
+                    <TableCell className="text-center text-xs font-semibold">{r.gross ? formatLeagueScore(r.gross) : "—"}</TableCell>
+                    <TableCell className="text-center text-xs">{r.hiddenSum ? formatLeagueScore(r.hiddenSum) : "—"}</TableCell>
                     <TableCell className="text-center text-xs font-semibold">
-                      {hiddenHoles.length > 0 && r.parTotal > 0 ? r.handicap : "—"}
+                      {hiddenHoles.length > 0 && r.parTotal > 0 ? formatLeagueScore(r.handicap) : "—"}
                     </TableCell>
                     <TableCell className="text-center text-xs font-bold text-primary">
-                      {hiddenHoles.length > 0 && r.parTotal > 0 ? r.net : "—"}
+                      {hiddenHoles.length > 0 && r.parTotal > 0 ? formatLeagueScore(r.net) : "—"}
                     </TableCell>
                     {showPoints && (
                       <TableCell className="text-center text-xs font-bold text-emerald-600">
@@ -258,15 +259,15 @@ export function RevealedRoundScores({
                         Team (Best Ball)
                       </TableCell>
                       {holeTotals.map((t, i) => (
-                        <TableCell key={i} className="text-center px-1.5 text-xs">{t || "—"}</TableCell>
+                        <TableCell key={i} className="text-center px-1.5 text-xs">{t ? formatLeagueScore(t) : "—"}</TableCell>
                       ))}
-                      <TableCell className="text-center text-xs">{teamGross || "—"}</TableCell>
-                      <TableCell className="text-center text-xs">{teamHiddenSum || "—"}</TableCell>
+                      <TableCell className="text-center text-xs">{teamGross ? formatLeagueScore(teamGross) : "—"}</TableCell>
+                      <TableCell className="text-center text-xs">{teamHiddenSum ? formatLeagueScore(teamHiddenSum) : "—"}</TableCell>
                       <TableCell className="text-center text-xs">
-                        {hiddenHoles.length > 0 && roundPar > 0 ? teamHc : "—"}
+                        {hiddenHoles.length > 0 && roundPar > 0 ? formatLeagueScore(teamHc) : "—"}
                       </TableCell>
                       <TableCell className={`text-center text-xs ${color?.text || "text-primary"}`}>
-                        {hiddenHoles.length > 0 && roundPar > 0 ? teamNet : "—"}
+                        {hiddenHoles.length > 0 && roundPar > 0 ? formatLeagueScore(teamNet) : "—"}
                       </TableCell>
                       {showPoints && (
                         <TableCell className="text-center text-xs text-emerald-600">
@@ -380,15 +381,15 @@ export function RevealedRoundScores({
                       Team {isBestBall ? "(Best Ball)" : "Total"}
                     </TableCell>
                     {holeTotals.map((t, i) => (
-                      <TableCell key={i} className="text-center px-1.5 text-xs">{t || "—"}</TableCell>
+                      <TableCell key={i} className="text-center px-1.5 text-xs">{t ? formatLeagueScore(t) : "—"}</TableCell>
                     ))}
-                    <TableCell className="text-center text-xs">{teamGross || "—"}</TableCell>
-                    <TableCell className="text-center text-xs">{teamHiddenSum || "—"}</TableCell>
+                    <TableCell className="text-center text-xs">{teamGross ? formatLeagueScore(teamGross) : "—"}</TableCell>
+                    <TableCell className="text-center text-xs">{teamHiddenSum ? formatLeagueScore(teamHiddenSum) : "—"}</TableCell>
                     <TableCell className="text-center text-xs">
-                      {hiddenHoles.length > 0 && roundPar > 0 ? teamHc : "—"}
+                      {hiddenHoles.length > 0 && roundPar > 0 ? formatLeagueScore(teamHc) : "—"}
                     </TableCell>
                     <TableCell className="text-center text-xs text-primary">
-                      {hiddenHoles.length > 0 && roundPar > 0 ? teamNet : "—"}
+                      {hiddenHoles.length > 0 && roundPar > 0 ? formatLeagueScore(teamNet) : "—"}
                     </TableCell>
                     {showPoints && (
                       <TableCell className="text-center text-xs text-emerald-600">

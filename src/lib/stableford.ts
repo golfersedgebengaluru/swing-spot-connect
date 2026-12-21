@@ -13,6 +13,8 @@
  *   ≥ +2 (double bogey or worse) → −2  ← capped
  */
 
+import { formatLeagueSignedScore } from "./league-score-format";
+
 export type StablefordTier =
   | "albatross"
   | "eagle"
@@ -78,7 +80,7 @@ export function tierLabel(tier: StablefordTier | null): string {
 /** Format a points total with sign (e.g. "+14", "0", "−3"). */
 export function formatPoints(pts: number): string {
   if (!Number.isFinite(pts) || pts === 0) return "0";
-  return pts > 0 ? `+${pts}` : `${pts}`;
+  return formatLeagueSignedScore(pts);
 }
 
 /**

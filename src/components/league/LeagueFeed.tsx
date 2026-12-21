@@ -1,3 +1,4 @@
+import { formatLeagueScore } from "@/lib/league-score-format";
 import { Loader2, Trophy, UserPlus, Target, Lock } from "lucide-react";
 import { useLeagueFeed, useReactToFeedItem, useUnreactFeedItem } from "@/hooks/useLeagues";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +23,7 @@ function FeedItemCard({ item, leagueId }: { item: LeagueFeedItem; leagueId: stri
   const getMessage = () => {
     switch (item.event_type) {
       case "score_submitted":
-        return `submitted a score of ${item.payload.total_score ?? "—"} for Round ${item.payload.round_number ?? "?"}`;
+        return `submitted a score of ${formatLeagueScore(typeof item.payload.total_score === "number" ? item.payload.total_score : null)} for Round ${item.payload.round_number ?? "?"}`;
       case "player_joined":
         return item.payload.team_id ? "joined a team" : "joined the league";
       case "round_closed":

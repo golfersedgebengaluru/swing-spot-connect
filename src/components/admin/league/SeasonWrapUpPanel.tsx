@@ -1,3 +1,4 @@
+import { formatLeagueScore, formatLeagueVsPar, formatLeagueAwardDetail } from "@/lib/league-score-format";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -55,7 +56,7 @@ interface Props {
 }
 
 function vsParBadge(v: number) {
-  const label = v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`;
+  const label = formatLeagueVsPar(v);
   const cls = v < 0 ? "text-emerald-600" : v > 0 ? "text-rose-600" : "text-muted-foreground";
   return <span className={`font-mono font-semibold ${cls}`}>{label}</span>;
 }
@@ -79,8 +80,8 @@ function StandingsTable({ rows, gross }: { rows: SeasonStandingEntry[]; gross?: 
           <TableRow key={r.player_id}>
             <TableCell className="font-semibold">{r.rank}</TableCell>
             <TableCell>{r.name}</TableCell>
-            <TableCell className="text-right font-mono">{r.score}</TableCell>
-            <TableCell className="text-right text-muted-foreground">{r.total_par}</TableCell>
+            <TableCell className="text-right font-mono">{formatLeagueScore(r.score)}</TableCell>
+            <TableCell className="text-right text-muted-foreground">{formatLeagueScore(r.total_par)}</TableCell>
             <TableCell className="text-right">{vsParBadge(r.vs_par)}</TableCell>
             <TableCell className="text-right text-muted-foreground">{r.rounds_played}</TableCell>
           </TableRow>
@@ -253,7 +254,7 @@ export function SeasonWrapUpPanel({ league, players, isSiteAdmin }: Props) {
                           <p className="text-xs text-muted-foreground truncate">
                             {playerNameById.get(a.winner_player_id || "") || "—"}
                           </p>
-                          {a.detail && <p className="text-xs text-muted-foreground">{a.detail}</p>}
+                          {a.detail && <p className="text-xs text-muted-foreground">{formatLeagueAwardDetail(a.award_type, a.value, a.detail)}</p>}
                         </div>
                       </div>
                     ))}

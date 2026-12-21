@@ -1,5 +1,11 @@
 # Roadmap
 
+## League score precision (21 December)
+- [x] Apply at-most-one-decimal display to public screen, member/staff leaderboards, scorecards, totals, feed and season standings; preserve score/rank precision
+- [x] Read and updated generated recap/automatic-award labels; deployed league-service. No stored scores, completed rounds or saved awards rewritten
+- [x] 130 focused tests passed; build OK. Actual example league and Bangalore filter verified in browser, plus fractional round/cumulative labels and unchanged raw-score ranking
+- [ ] Updated frontend needs publishing. Staff views and authenticated recap generation were code-reviewed and covered by shared formatter tests, not exercised end-to-end
+
 ## Invoice add-on linked to an existing booking (21 December)
 - [x] Offer an explicit matching confirmed-booking link by customer identity, city, bay and contained timeslot; changing the customer or slot clears the choice
 - [x] Extend the existing authorized atomic invoice writer with revalidated booking links, retaining original booking/invoice/hours and one visit; keep add-on coaching details on the new revenue entry for invoice display

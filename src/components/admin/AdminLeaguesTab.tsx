@@ -1,3 +1,4 @@
+import { formatLeagueScore, formatLeagueVsPar, formatLeagueSignedScore } from "@/lib/league-score-format";
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
@@ -2308,10 +2309,10 @@ function HiddenHolesPanel({ league }: { league: League }) {
                 .map((r: any) => (
                   <TableRow key={r.score_id}>
                     <TableCell className="text-xs">{playerNameByUserId.get(r.player_id) || r.player_id?.slice(0, 8) || "—"}</TableCell>
-                    <TableCell>{r.gross_score}</TableCell>
-                    <TableCell>{r.hidden_hole_sum}</TableCell>
-                    <TableCell>{r.peoria_handicap}</TableCell>
-                    <TableCell className="font-semibold">{r.net_score}</TableCell>
+                    <TableCell>{formatLeagueScore(r.gross_score)}</TableCell>
+                    <TableCell>{formatLeagueScore(r.hidden_hole_sum)}</TableCell>
+                    <TableCell>{formatLeagueScore(r.peoria_handicap)}</TableCell>
+                    <TableCell className="font-semibold">{formatLeagueScore(r.net_score)}</TableCell>
                   </TableRow>
                 ))}
             </TableBody>
@@ -2438,11 +2439,11 @@ function LeaderboardPanel({ league }: { league: League }) {
           <TableBody>
             {entries.map((entry) => {
               const vsPar = entry.final_vs_par ?? entry.net_vs_par ?? 0;
-              const vsParLabel = vsPar === 0 ? "E" : vsPar > 0 ? `+${vsPar}` : `${vsPar}`;
+              const vsParLabel = formatLeagueVsPar(vsPar);
               const vsParClass = vsPar < 0 ? "text-emerald-600" : vsPar > 0 ? "text-red-600" : "text-muted-foreground";
               const showPts = leaderboard?.stableford_enabled !== false;
               const pts = entry.total_stableford ?? 0;
-              const ptsLabel = pts === 0 ? "0" : pts > 0 ? `+${pts}` : `${pts}`;
+              const ptsLabel = formatLeagueSignedScore(pts);
               const ptsClass = pts > 0 ? "text-emerald-600" : pts < 0 ? "text-red-600" : "text-muted-foreground";
               const baseCols = 9;
               const colSpanForDetail = baseCols + (showPts ? 1 : 0) + (!leaderboard?.handicap_active ? 1 : 0);
@@ -2480,11 +2481,11 @@ function LeaderboardPanel({ league }: { league: League }) {
                     </Badge>
                   </TableCell>
                   {showPts && <TableCell className={cn("text-right font-bold", ptsClass)}>{ptsLabel} pts</TableCell>}
-                  {!leaderboard?.handicap_active && <TableCell className="text-right">{entry.total_gross}</TableCell>}
-                  <TableCell className="text-right">{entry.total_net}</TableCell>
-                  <TableCell className="text-right text-muted-foreground">{entry.total_par ?? '—'}</TableCell>
+                  {!leaderboard?.handicap_active && <TableCell className="text-right">{formatLeagueScore(entry.total_gross)}</TableCell>}
+                  <TableCell className="text-right">{formatLeagueScore(entry.total_net)}</TableCell>
+                  <TableCell className="text-right text-muted-foreground">{formatLeagueScore(entry.total_par)}</TableCell>
                   <TableCell className={cn("text-right font-semibold", vsParClass)}>{vsParLabel}</TableCell>
-                  <TableCell className="text-right font-semibold">{entry.final_score}</TableCell>
+                  <TableCell className="text-right font-semibold">{formatLeagueScore(entry.final_score)}</TableCell>
                   <TableCell className="text-right">{entry.rounds_played}</TableCell>
                 </TableRow>
 
@@ -2500,10 +2501,10 @@ function LeaderboardPanel({ league }: { league: League }) {
                             <div className="flex gap-3 flex-wrap">
                               {entry.breakdown.map((b) => {
                                 const rVs = b.net_vs_par ?? 0;
-                                const rLabel = rVs === 0 ? "E" : rVs > 0 ? `+${rVs}` : `${rVs}`;
+                                const rLabel = formatLeagueVsPar(rVs);
                                 const rClass = rVs < 0 ? "text-emerald-600" : rVs > 0 ? "text-red-600" : "text-muted-foreground";
                                 const rPts = b.stableford ?? 0;
-                                const rPtsLabel = rPts === 0 ? "0" : rPts > 0 ? `+${rPts}` : `${rPts}`;
+                                const rPtsLabel = formatLeagueSignedScore(rPts);
                                 const rPtsCls = rPts > 0 ? "text-emerald-600" : rPts < 0 ? "text-red-600" : "text-muted-foreground";
                                 return (
                                   <div key={b.round} className="border rounded px-3 py-1.5 text-xs bg-background">
@@ -2512,12 +2513,12 @@ function LeaderboardPanel({ league }: { league: League }) {
                                       <span className={cn("font-bold", rPtsCls)}>{rPtsLabel} pts</span>
                                       <span className="text-muted-foreground"> · </span>
                                     </>)}
-                                    Gross {b.gross}, Net {b.net}
+                                    Gross {formatLeagueScore(b.gross)}, Net {formatLeagueScore(b.net)}
                                     {b.par ? <span className="text-muted-foreground"> (Par {b.par})</span> : null}
                                     {b.net_vs_par !== undefined && (
                                       <span className={cn("ml-1 font-semibold", rClass)}>{rLabel}</span>
                                     )}
-                                    {b.handicap > 0 && <span className="text-muted-foreground"> · HC -{b.handicap}</span>}
+                                    {b.handicap > 0 && <span className="text-muted-foreground"> · HC -{formatLeagueScore(b.handicap)}</span>}
                                   </div>
                                 );
                               })}
@@ -2533,12 +2534,12 @@ function LeaderboardPanel({ league }: { league: League }) {
                             <div className="flex gap-3 flex-wrap">
                               {entry.members.map((m: any) => {
                                 const vsPar = m.vs_par;
-                                const vsParStr = vsPar === undefined || vsPar === null ? '—' : vsPar === 0 ? 'E' : vsPar > 0 ? `+${vsPar}` : `${vsPar}`;
+                                const vsParStr = formatLeagueVsPar(vsPar);
                                 const vsParCls = (vsPar ?? 0) > 0 ? 'text-destructive' : (vsPar ?? 0) < 0 ? 'text-emerald-600' : '';
                                 return (
                                   <div key={m.player_id} className="border rounded px-3 py-1.5 text-xs bg-background">
                                     <span className="font-medium">{m.name}</span>
-                                    <span className="text-muted-foreground"> · Gross {m.gross_score ?? '—'} · Net {m.net_score} · Par {m.total_par ?? '—'} · </span>
+                                    <span className="text-muted-foreground"> · Gross {formatLeagueScore(m.gross_score)} · Net {formatLeagueScore(m.net_score)} · Par {formatLeagueScore(m.total_par)} · </span>
                                     <span className={cn('font-semibold', vsParCls)}>vs Par {vsParStr}</span>
                                   </div>
                                 );
@@ -2546,7 +2547,7 @@ function LeaderboardPanel({ league }: { league: League }) {
                             </div>
                             {(league.fairness_factor_pct || 0) > 0 && (
                               <p className="text-xs text-muted-foreground mt-1">
-                                Fairness factor: -{league.fairness_factor_pct}% applied → Final: {entry.final_score}
+                                Fairness factor: -{league.fairness_factor_pct}% applied → Final: {formatLeagueScore(entry.final_score)}
                               </p>
                             )}
                           </div>
@@ -2836,7 +2837,7 @@ function LeagueDetail({ league, tenant }: { league: League; tenant: Tenant }) {
                       </button>
                     </TableCell>
                     <TableCell>{s.round_number}</TableCell>
-                    <TableCell className="font-semibold">{s.total_score ?? "—"}</TableCell>
+                    <TableCell className="font-semibold">{formatLeagueScore(s.total_score)}</TableCell>
                     <TableCell><Badge variant="secondary">{s.method}</Badge></TableCell>
                     <TableCell>{s.confirmed_at ? "✓" : "Pending"}</TableCell>
                     <TableCell>{format(new Date(s.created_at), "PP p")}</TableCell>
@@ -3249,7 +3250,7 @@ function ScorecardDialog({
                       {par[i] ?? "—"}
                     </TableCell>
                   ))}
-                  <TableCell className="text-center font-semibold">{totalPar || "—"}</TableCell>
+                  <TableCell className="text-center font-semibold">{totalPar ? formatLeagueScore(totalPar) : "—"}</TableCell>
                 </TableRow>
                 <TableRow>
                   <TableCell className="font-medium">Score</TableCell>
@@ -3265,11 +3266,11 @@ function ScorecardDialog({
                           diff !== null && diff < 0 ? "text-green-600" : diff !== null && diff > 0 ? "text-destructive" : ""
                         }`}
                       >
-                        {v ?? "—"}
+                        {formatLeagueScore(v)}
                       </TableCell>
                     );
                   })}
-                  <TableCell className="text-center font-bold">{gross || "—"}</TableCell>
+                  <TableCell className="text-center font-bold">{gross ? formatLeagueScore(gross) : "—"}</TableCell>
                 </TableRow>
               </TableBody>
             </Table>
@@ -3284,16 +3285,16 @@ function ScorecardDialog({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t">
             <div>
               <p className="text-xs text-muted-foreground">Gross</p>
-              <p className="text-lg font-bold">{gross || "—"}</p>
+              <p className="text-lg font-bold">{gross ? formatLeagueScore(gross) : "—"}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Round Par</p>
-              <p className="text-lg font-bold">{totalPar || "—"}</p>
+              <p className="text-lg font-bold">{totalPar ? formatLeagueScore(totalPar) : "—"}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Peoria HC</p>
               <p className="text-lg font-bold">
-                {hidden.length > 0 && totalPar > 0 ? peoriaHC : "—"}
+                {hidden.length > 0 && totalPar > 0 ? formatLeagueScore(peoriaHC) : "—"}
               </p>
               {hidden.length > 0 && totalPar > 0 && (
                 <p className="text-[10px] text-muted-foreground">({hiddenSum} × 3) − {totalPar}</p>
@@ -3302,7 +3303,7 @@ function ScorecardDialog({
             <div>
               <p className="text-xs text-muted-foreground">Net</p>
               <p className="text-lg font-bold text-primary">
-                {hidden.length > 0 && totalPar > 0 ? net : "—"}
+                {hidden.length > 0 && totalPar > 0 ? formatLeagueScore(net) : "—"}
               </p>
             </div>
           </div>

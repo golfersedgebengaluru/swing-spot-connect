@@ -136,5 +136,35 @@ describe("LeagueScreen teams-only view", () => {
     expect(screen.queryByText("Solo Sam")).not.toBeInTheDocument();
     expect(screen.queryByText("Alice Kumar")).not.toBeInTheDocument();
   });
+
+  it("rounds round and cumulative labels without rounding the ranking inputs", async () => {
+    const rounds = [1, 2].map((round_number) => ({
+      round_number, name: `Round ${round_number}`, start_date: "2020-01-01",
+      end_date: "2020-01-02", closed_at: "2020-01-03",
+    }));
+    const entries = [
+      { ...TEAM_LEADERBOARD.entries[1], id: "worse", name: "Alpha", breakdown: [
+        { round: 1, net_vs_par: 1.24 }, { round: 2, net_vs_par: 0.1 + 0.2 },
+      ] },
+      { ...TEAM_LEADERBOARD.entries[1], id: "better", name: "Zulu", breakdown: [
+        { round: 1, net_vs_par: 1.21 }, { round: 2, net_vs_par: 0.3 },
+      ] },
+    ];
+    fetchMock.mockImplementation(async (url: string) => new Response(JSON.stringify(
+      url.includes("/screen-leaderboard") ? { ...TEAM_LEADERBOARD, entries } : { ...META, rounds },
+    ), { status: 200, headers: { "content-type": "application/json" } }));
+    renderAt("/leagues/lg1/screen");
+    await waitFor(() => expect(screen.getByText("Zulu")).toBeInTheDocument());
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("Zulu");
+    expect(rows[1]).toHaveTextContent("Alpha");
+    for (const row of rows) {
+      expect(row).toHaveTextContent("+1.2");
+      expect(row).toHaveTextContent("+0.3");
+      expect(row).toHaveTextContent("+1.5");
+      expect(row.textContent).not.toMatch(/\d+\.\d{2,}/);
+    }
+    expect(entries[0].breakdown[0].net_vs_par).toBe(1.24);
+  });
 });
 

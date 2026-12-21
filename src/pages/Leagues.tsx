@@ -1,3 +1,4 @@
+import { formatLeagueScore, formatLeagueVsPar } from "@/lib/league-score-format";
 import { useEffect, useRef, useState } from "react";
 import { useMyLegacyTeam } from "@/hooks/useMyLegacyTeam";
 import { useAuth } from "@/contexts/AuthContext";
@@ -216,7 +217,7 @@ function ScoreEntryDialog({ leagueId }: { leagueId: string }) {
           )}
 
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">Total: <span className="text-lg">{total}</span></span>
+            <span className="text-sm font-medium">Total: <span className="text-lg">{formatLeagueScore(total)}</span></span>
             <Button onClick={handleSubmit} disabled={submitScore.isPending || total === 0 || alreadySubmitted}>
               {submitScore.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {alreadySubmitted ? "Submitted" : "Submit"}
@@ -266,7 +267,7 @@ function Leaderboard({ leagueId, league: _league }: { leagueId: string; league: 
       if (pubBreak.length > 0) scoreNum = pubBreak.reduce((acc, b) => acc + (b.net_vs_par as number), 0);
       qualified = publishedRoundsList.length === 0 ? true : pubBreak.length >= publishedRoundsList.length;
     }
-    const scoreLabel = scoreNum === null ? '—' : scoreNum === 0 ? 'E' : scoreNum > 0 ? `+${scoreNum}` : `${scoreNum}`;
+    const scoreLabel = formatLeagueVsPar(scoreNum);
     return { id: e.id, name: e.team_name || e.name, scoreNum, scoreLabel, qualified };
   });
 
@@ -504,7 +505,7 @@ function MyScores({ leagueId, league }: { leagueId: string; league: League }) {
               </div>
               {mine && (
                 <div className="flex items-center gap-2 text-xs">
-                  <span>My total: <span className="font-semibold text-base">{mine.total_score ?? "—"}</span></span>
+                  <span>My total: <span className="font-semibold text-base">{formatLeagueScore(mine.total_score)}</span></span>
                   <Badge variant="secondary">{mine.method}</Badge>
                   {mine.confirmed_at ? <Badge>Confirmed</Badge> : <Badge variant="outline">Pending</Badge>}
                   {!mine.confirmed_at && (

@@ -1,3 +1,4 @@
+import { formatLeagueScore } from "@/lib/league-score-format";
 import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -280,7 +281,7 @@ export function AdminScoreEntryDialog({ league, players }: Props) {
                 Total ({holeLabel}){isStroke && parReady ? ` · Par ${totalPar(parPerHole)}${resolved.software ? ` (${resolved.software})` : ""}` : ""}
               </span>
               <span className="text-lg font-bold">
-                {total}
+                {formatLeagueScore(total)}
                 {relTotal !== null && (
                   <span className="ml-2 text-sm font-normal text-muted-foreground">
                     ({formatRelativeToPar(relTotal)})

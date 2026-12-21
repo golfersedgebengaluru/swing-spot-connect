@@ -5,6 +5,7 @@ import {
   resolveOrCreateLegacyRegistration,
 } from '../_shared/legacy-league-finalize.ts'
 import { memberAgeConsentAllowed } from '../_shared/age-consent.ts'
+import { formatLeagueScore, formatLeagueVsPar } from '../_shared/league-score-format.ts'
 
 
 const corsHeaders = {
@@ -3790,7 +3791,7 @@ Deno.serve(async (req) => {
       const withBest = players.filter((p) => p[1].best_round !== null)
       if (withBest.length) {
         const best = withBest.sort((a, b) => a[1].best_round - b[1].best_round)[0]
-        awards.push({ award_type: 'best_round', name: 'Best Single Round', winner_player_id: best[0], value: best[1].best_round, detail: `Lowest net round: ${best[1].best_round}` })
+        awards.push({ award_type: 'best_round', name: 'Best Single Round', winner_player_id: best[0], value: best[1].best_round, detail: `Lowest net round: ${formatLeagueScore(best[1].best_round)}` })
       }
       // Most improved (largest drop = first - last, more positive = better)
       const improvable = players.filter((p) => p[1].rounds >= 2 && p[1].first_net_vs_par !== null && p[1].last_net_vs_par !== null)
@@ -3798,14 +3799,14 @@ Deno.serve(async (req) => {
         const best = improvable.sort((a, b) => (b[1].first_net_vs_par - b[1].last_net_vs_par) - (a[1].first_net_vs_par - a[1].last_net_vs_par))[0]
         const delta = best[1].first_net_vs_par - best[1].last_net_vs_par
         if (delta > 0) {
-          awards.push({ award_type: 'most_improved', name: 'Most Improved', winner_player_id: best[0], value: delta, detail: `Improved by ${delta} strokes` })
+          awards.push({ award_type: 'most_improved', name: 'Most Improved', winner_player_id: best[0], value: delta, detail: `Improved by ${formatLeagueScore(delta)} strokes` })
         }
       }
       // Lowest season average
       const withAvg = players.filter((p) => p[1].rounds > 0)
       if (withAvg.length) {
         const best = withAvg.sort((a, b) => a[1].net_avg_vs_par - b[1].net_avg_vs_par)[0]
-        awards.push({ award_type: 'lowest_avg', name: 'Lowest Season Average', winner_player_id: best[0], value: Math.round(best[1].net_avg_vs_par * 100) / 100, detail: `Avg ${best[1].net_avg_vs_par.toFixed(2)} vs par` })
+        awards.push({ award_type: 'lowest_avg', name: 'Lowest Season Average', winner_player_id: best[0], value: Math.round(best[1].net_avg_vs_par * 100) / 100, detail: `Avg ${formatLeagueScore(best[1].net_avg_vs_par)} vs par` })
       }
       return awards
     }
@@ -4015,7 +4016,7 @@ Deno.serve(async (req) => {
       const leagueName = (league as any).name
       const rank = myRow.rank
       const vsPar = myRow.vs_par
-      const vsParStr = vsPar === 0 ? 'E' : (vsPar > 0 ? `+${vsPar}` : `${vsPar}`)
+      const vsParStr = formatLeagueVsPar(vsPar)
       const bestRound = myStats.best_round ?? '—'
       const birdies = myStats.birdies ?? 0
       const escape = (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -4045,7 +4046,7 @@ Deno.serve(async (req) => {
   <text x="60" y="400" font-family="Helvetica, Arial, sans-serif" font-size="24" fill="#cbd5e1">${vsParStr} vs Par</text>
   <line x1="60" y1="430" x2="580" y2="430" stroke="#334155" stroke-width="1"/>
   <text x="60" y="475" font-family="Helvetica, Arial, sans-serif" font-size="18" fill="#94a3b8">Best Round</text>
-  <text x="60" y="510" font-family="Helvetica, Arial, sans-serif" font-size="32" font-weight="600" fill="#ffffff">${bestRound}</text>
+  <text x="60" y="510" font-family="Helvetica, Arial, sans-serif" font-size="32" font-weight="600" fill="#ffffff">${formatLeagueScore(myStats.best_round)}</text>
   <text x="320" y="475" font-family="Helvetica, Arial, sans-serif" font-size="18" fill="#94a3b8">Total Birdies</text>
   <text x="320" y="510" font-family="Helvetica, Arial, sans-serif" font-size="32" font-weight="600" fill="#ffffff">${birdies}</text>
   ${awardsList}

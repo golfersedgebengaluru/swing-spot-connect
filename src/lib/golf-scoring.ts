@@ -13,6 +13,8 @@
  *   their own per-hole semantics elsewhere.
  */
 
+import { formatLeagueVsPar } from "./league-score-format";
+
 export const MAX_OVER_PAR_PER_HOLE = 4;
 
 export type ParRelativeLabel =
@@ -82,6 +84,5 @@ export function totalRelativeToPar(scores: number[], parPerHole: number[]): numb
 /** Format relative score like "E", "−4", "+3". */
 export function formatRelativeToPar(diff: number | null): string {
   if (diff === null || diff === undefined) return "";
-  if (diff === 0) return "E";
-  return diff > 0 ? `+${diff}` : `${diff}`;
+  return formatLeagueVsPar(diff);
 }
