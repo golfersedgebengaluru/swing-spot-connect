@@ -9,6 +9,8 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { UserCoachAssignment } from "./UserCoachAssignment";
 import { UserCorporateAssignment } from "./UserCorporateAssignment";
+import { usePageVisibility } from "@/hooks/usePageVisibility";
+import { shouldShowLoyalty } from "@/lib/rewards-visibility";
 
 interface Props {
   user: any | null;
@@ -31,6 +33,8 @@ function getInitials(name?: string | null) {
 
 export function ViewUserProfileDialog({ user, onClose, onEdit }: Props) {
   const { data: memberCategories } = useMemberCategories();
+  const { data: visibility } = usePageVisibility();
+  const showLoyalty = shouldShowLoyalty(visibility);
   const authUserId: string | null = user?.user_id || null;
 
   const { data: roleInfo, isLoading: rolesLoading } = useQuery({
@@ -115,8 +119,8 @@ export function ViewUserProfileDialog({ user, onClose, onEdit }: Props) {
         {/* ── Balances ── */}
         <section className="space-y-3">
           <h4 className="text-sm font-medium text-foreground">Balances</h4>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <Stat label="Points" value={`${user.points ?? 0}`} icon={Star} tone="purple" />
+          <div className={`grid grid-cols-2 ${showLoyalty ? "sm:grid-cols-3" : "sm:grid-cols-2"} gap-3`}>
+            {showLoyalty && <Stat label="Points" value={`${user.points ?? 0}`} icon={Star} tone="purple" />}
             <Stat label="Hours Remaining" value={`${hoursRemaining} hrs`} icon={Clock} tone={hoursRemaining <= 1 ? "red" : hoursRemaining <= 3 ? "amber" : "green"} />
             <Stat label="Hours Used" value={`${hoursUsed} / ${hoursPurchased}`} icon={Clock} tone="muted" />
           </div>

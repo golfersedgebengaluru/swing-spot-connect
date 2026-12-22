@@ -3,6 +3,17 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ViewUserProfileDialog } from "../ViewUserProfileDialog";
 
+const visibility = vi.hoisted(() => ({ loyalty: true }));
+vi.mock("@/hooks/usePageVisibility", () => ({
+  usePageVisibility: () => ({ data: { dashboard_edge_rewards_visible: visibility.loyalty } }),
+}));
+vi.mock("@/hooks/useMemberCategories", () => ({
+  useMemberCategories: () => ({ data: [
+    { key: "member", name: "Member", active: true },
+    { key: "registered", name: "Registered", active: true },
+  ] }),
+}));
+
 // Mock supabase to control role/city lookups
 const fromMock = vi.fn();
 vi.mock("@/integrations/supabase/client", () => ({
@@ -30,6 +41,7 @@ function renderDialog(user: any, onEdit = vi.fn(), onClose = vi.fn()) {
 describe("ViewUserProfileDialog", () => {
   beforeEach(() => {
     fromMock.mockReset();
+    visibility.loyalty = true;
   });
 
   it("renders nothing when user is null", () => {
@@ -61,6 +73,7 @@ describe("ViewUserProfileDialog", () => {
     expect(screen.getByText("Member")).toBeInTheDocument();
     expect(screen.getByText("Profile-only")).toBeInTheDocument();
     expect(screen.getByText("Bangalore")).toBeInTheDocument();
+    expect(screen.getByText("Points")).toBeInTheDocument();
     expect(screen.getByText("120")).toBeInTheDocument();
     expect(screen.getByText("6 hrs")).toBeInTheDocument();
     expect(screen.getByText("4 / 10")).toBeInTheDocument();
@@ -129,6 +142,27 @@ describe("ViewUserProfileDialog", () => {
     await waitFor(() =>
       expect(screen.getByText(/standard user — no elevated permissions/i)).toBeInTheDocument()
     );
+  });
+
+  it("hides the points balance when EDGE Rewards visibility is off", async () => {
+    visibility.loyalty = false;
+    fromMock.mockImplementation(() => makeChain([]));
+
+    renderDialog({
+      id: "p5",
+      user_id: null,
+      display_name: "No Rewards Member",
+      user_type: "member",
+      points: 120,
+      hours_purchased: 10,
+      hours_used: 4,
+      hours_remaining: 6,
+    });
+
+    expect(await screen.findByText("No Rewards Member")).toBeInTheDocument();
+    expect(screen.queryByText("Points")).not.toBeInTheDocument();
+    expect(screen.queryByText("120")).not.toBeInTheDocument();
+    expect(screen.getByText("6 hrs")).toBeInTheDocument();
   });
 
   it("calls onEdit when the Edit button is clicked", async () => {

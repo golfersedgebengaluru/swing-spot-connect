@@ -37,6 +37,8 @@ import { CustomerReportReview } from "./CustomerReportReview";
 import { Switch } from "@/components/ui/switch";
 import { CorporateAccountPicker } from "./CorporateAccountPicker";
 import { canRegisterCorporateMember } from "@/lib/corporate-selection";
+import { usePageVisibility } from "@/hooks/usePageVisibility";
+import { shouldShowLoyalty } from "@/lib/rewards-visibility";
 
 // ─── Sub-components ──────────────────────────────────────────────
 
@@ -336,6 +338,8 @@ function getInitials(name?: string | null) {
 
 export function AdminAllUsersTab() {
   const { data: memberCategories, error: categoriesError } = useMemberCategories();
+  const { data: visibility } = usePageVisibility();
+  const showLoyalty = shouldShowLoyalty(visibility);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
@@ -670,14 +674,14 @@ export function AdminAllUsersTab() {
           {totalUsers === 0 && <p className="text-center text-muted-foreground py-8">No users found.</p>}
           {totalUsers > 0 && (
             <div className="rounded-lg border bg-card overflow-hidden">
-              <Table className="min-w-[1120px]">
+              <Table className={showLoyalty ? "min-w-[1120px]" : "min-w-[1000px]"}>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent border-b border-border">
                     <SortableHead label="User" sortKey="name" sort={sort} onSort={toggleSort} className="sm:sticky sm:left-0 z-20 w-[220px] min-w-[220px] max-w-[220px] bg-card text-[11px] uppercase tracking-wider text-muted-foreground font-medium" buttonClassName="pl-[44px]" />
                     <TableHead className="sm:sticky sm:left-[220px] z-20 w-16 min-w-16 bg-card text-[11px] uppercase tracking-wider text-muted-foreground font-medium text-center">Actions</TableHead>
                     <SortableHead label="Membership type" sortKey="type" sort={sort} onSort={toggleSort} />
                     <SortableHead label="Hours · account" sortKey="hours" sort={sort} onSort={toggleSort} className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium text-center" buttonClassName="w-full justify-center" />
-                    <SortableHead label="Points · account" sortKey="points" sort={sort} onSort={toggleSort} className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium text-center" buttonClassName="w-full justify-center" />
+                    {showLoyalty && <SortableHead label="Points · account" sortKey="points" sort={sort} onSort={toggleSort} className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium text-center" buttonClassName="w-full justify-center" />}
                     <SortableHead label="Last visit · latest" sortKey="last-visit" sort={sort} onSort={toggleSort} />
                     <SortableHead label="Next booking · confirmed" sortKey="next-booking" sort={sort} onSort={toggleSort} />
                     <SortableHead label="Visits" sortKey="period-visits" sort={sort} onSort={toggleSort} />
@@ -797,11 +801,13 @@ export function AdminAllUsersTab() {
                         </TableCell>
 
                         {/* Points */}
-                        <TableCell className="py-3 text-center">
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/15 text-purple-400 px-2.5 py-0.5 text-xs font-medium">
-                            <Star className="h-3 w-3" />{points}
-                          </span>
-                        </TableCell>
+                        {showLoyalty && (
+                          <TableCell className="py-3 text-center">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/15 text-purple-400 px-2.5 py-0.5 text-xs font-medium">
+                              <Star className="h-3 w-3" />{points}
+                            </span>
+                          </TableCell>
+                        )}
 
                         <TableCell className="whitespace-nowrap text-xs">{u.last_visit ? new Date(u.last_visit).toLocaleDateString(undefined, { timeZone: report?.timezone }) : "—"}</TableCell>
                         <TableCell className="whitespace-nowrap text-xs">{u.next_booking ? new Date(u.next_booking).toLocaleDateString(undefined, { timeZone: report?.timezone }) : "—"}</TableCell>

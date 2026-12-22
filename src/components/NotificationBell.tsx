@@ -7,11 +7,16 @@ import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
+import { usePageVisibility } from "@/hooks/usePageVisibility";
+import { shouldShowRewardNotification } from "@/lib/rewards-visibility";
 
 export function NotificationBell() {
-  const { data: notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
+  const { data: notifications, markAsRead, markAllAsRead } = useNotifications();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const { data: visibility } = usePageVisibility();
+  const visibleNotifications = (notifications ?? []).filter((n) => shouldShowRewardNotification(n.type, visibility));
+  const visibleUnreadCount = visibleNotifications.filter((n) => !n.is_read).length;
 
   const handleClick = (n: NonNullable<typeof notifications>[number]) => {
     if (!n.is_read) markAsRead(n.id);
@@ -24,11 +29,11 @@ export function NotificationBell() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative shrink-0">
+        <Button variant="ghost" size="icon" className="relative shrink-0" aria-label="Notifications">
           <Bell className="h-5 w-5" />
-          {unreadCount > 0 && (
+          {visibleUnreadCount > 0 && (
             <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold text-destructive-foreground leading-none">
-              {unreadCount > 9 ? "9+" : unreadCount}
+              {visibleUnreadCount > 9 ? "9+" : visibleUnreadCount}
             </span>
           )}
         </Button>
@@ -36,18 +41,18 @@ export function NotificationBell() {
       <PopoverContent className="w-80 p-0" align="end">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h4 className="text-sm font-semibold text-foreground">Notifications</h4>
-          {unreadCount > 0 && (
+          {visibleUnreadCount > 0 && (
             <Button variant="ghost" size="sm" className="text-xs" onClick={markAllAsRead}>
               Mark all read
             </Button>
           )}
         </div>
         <ScrollArea className="max-h-80">
-          {(notifications ?? []).length === 0 ? (
+          {visibleNotifications.length === 0 ? (
             <p className="p-4 text-center text-sm text-muted-foreground">No notifications yet</p>
           ) : (
             <div className="divide-y divide-border">
-              {(notifications ?? []).map((n) => (
+              {visibleNotifications.map((n) => (
                 <button
                   key={n.id}
                   className={cn(

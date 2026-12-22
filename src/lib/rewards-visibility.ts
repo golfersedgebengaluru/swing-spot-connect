@@ -7,3 +7,7 @@ export function shouldShowRewardPoints(visibility: RewardVisibility) {
 export function shouldShowLoyalty(visibility: RewardVisibility) {
   return visibility?.dashboard_edge_rewards_visible === true;
 }
+
+export function shouldShowRewardNotification(type: string, visibility: RewardVisibility) {
+  return type !== "reward" || shouldShowLoyalty(visibility);
+}
