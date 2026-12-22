@@ -3,7 +3,7 @@
 ## Rewards visibility and Program Active control (22 December)
 - [x] Apply the existing Reward Points and EDGE Rewards visibility settings to dashboard wallet/visit points, profile, staff header, Member360 and the Rewards page
 - [x] Replace Program Active true/false text editing with an On/Off switch; preserve stored values, points and balances
-- [x] Six focused tests passed; signed-in dashboard/profile/Rewards verified with live off settings after loading; build OK. Full suite: 1,509 passed, one unrelated existing profile-label assertion expects "Member" but renders "member". Staff-header/Member360 visuals remain unchecked with the available non-staff account
+- [x] All 1,512 tests passed; signed-in dashboard, profile, Rewards and notifications verified with live off settings and no browser errors. Staff header, Member360 and All Users changes are covered by focused rules/tests but remain visually unchecked with the available non-staff account
 - [ ] Publish the updated frontend when owner requests publishing
 
 ## Membership configuration, documents and booking corrections (22 December)
