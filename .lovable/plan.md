@@ -12,10 +12,10 @@ Make Member360 the single staff-facing member page, reuse existing management to
 Keep the existing page and cards, rather than introducing a new dashboard or tab system.
 
 ```text
-Member name                          Edit Profile
+Member name                 Edit Profile · Finance
 Member summary: visits, spending, next booking
 
-Profile: contact, category, city, Joined, Member since
+Profile: contact, category, city, Joined, Member since, account linked
 Memberships and hours
 Documents
 Bookings
@@ -25,8 +25,11 @@ Access: roles, assigned locations, extended-hours access
 Other existing activity, when relevant
 ```
 - Reuse the current profile editor for **Edit Profile** from either screen.
+- Include a compact **Finance** action opening the existing customer Finance dialog, retaining invoice documents, cash balance, manual cash credit and refund tools. Do not copy its financial logic into Member360 or duplicate booking history there.
 - Reuse the current coach and corporate assignment controls, without copying their save logic.
 - Show access information compactly; use the existing access-management dialog for authorized changes rather than creating a second role editor.
+- Preserve all roles, including Coach, assigned locations, profile-only/account-linked status and extended-hours status. Retain the existing extended-hours action; account creation and profile-only customers must not be confused with paid membership.
+- Keep category display tied to configurable categories and preserve existing category assignment controls. Do not introduce another category-management screen.
 - Retain documents, membership cancellation, histories, conditional activity sections and rewards visibility rules.
 - Avoid repeating the same contact details or hours totals in multiple cards. Keep membership sale details separate from the current hours balance.
 - Keep the page usable on phones, with compact actions and the existing scrollable editing dialogs.
@@ -38,11 +41,12 @@ Other existing activity, when relevant
 
 Use this order for Member since:
 1. A staff-confirmed date, when entered.
-2. Otherwise, the earliest started membership’s start date, excluding voided sales and future starts. A subsequently cancelled membership still counts as historical membership.
-3. Otherwise, the earliest legacy hours-purchase date, preserving useful older history.
-4. Otherwise, show “Not recorded”. Never infer it from category, cash credit or profile creation.
+2. Otherwise, the earliest date across started membership records and legacy hours purchases, so a newer sale cannot overwrite an older joining date. Exclude voided sales and future membership starts. A subsequently cancelled membership still counts as historical membership.
+3. Otherwise, show “Not recorded”. Never infer it from category, cash credit or profile creation.
 
 Add an optional **Member since** date to the shared Edit Profile form, with brief guidance: “Original membership joining date; does not change billing or plan validity.” Authorized staff can enter or correct a historical date for Founder and other categories. Clearing the correction returns to the recorded-history calculation.
+- Accept valid dates no later than today; preserve calendar dates without device-timezone shifts. Display the calculated date when no correction is entered, so staff understand what clearing the field does.
+- Member since is lifetime history, independent of the selected reporting city/date range. Continue to apply existing permissions to the records used to calculate it.
 
 Do not edit a membership’s actual term merely to correct this display. Existing invoice start-date and duration handling stays unchanged.
 
@@ -54,11 +58,14 @@ Do not edit a membership’s actual term merely to correct this display. Existin
 - Add only one nullable profile field for the staff-confirmed membership date. No new membership table, wallet or general-purpose settings framework.
 - Verify existing profile-write permissions before the field is added; enforce authorized staff/city access to date corrections and prevent members from changing it themselves. Do not broaden unrelated profile access.
 - Refresh the member page and customer list after successful saves; never show success for a rejected or unsaved update.
+- Preserve the originating list's city, search, filters and page when returning from View Member; retain direct links from dashboard and search results. Do not default every return to the members-only list.
+- Retain full histories through existing history tools rather than loading all activity merely to show a few preview rows. Use bounded or paged reads and explicit loading/error states for newly touched sections.
 - Remove the old View Profile popup only after its management capabilities are available in the consolidated page and all callers are updated.
 
 ## 5. Checks before completion
 - Staff can open View Member, edit a profile and see the updated details in both the page and list.
 - Coach, corporate assignment, access management, documents and histories remain reachable with their existing permissions.
+- Verify Finance, manual cash credit, extended-hours controls, profile-only customers, Coach roles, configurable categories and return-to-list filters. Existing Delete User, points actions and other list actions remain untouched; this is not a customer-menu redesign.
 - Member since covers Founder/manual dates, recorded membership starts, legacy purchases, future/voided sales, cancelled historical memberships and missing history.
 - Changing Member since does not change invoices, membership validity, revenue, cash balances or hours.
 - Site staff cannot edit members outside their permitted locations; members cannot change the staff-confirmed date.
@@ -66,6 +73,11 @@ Do not edit a membership’s actual term merely to correct this display. Existin
 
 ## Out of scope
 No automatic Founder cash credit, historical financial backfill, new CRM fields, redesigned invoice flow or automatic changes to existing membership terms.
+
+## Audit and implementation verification
+The plan was checked against View Profile, Member360, the customer-list actions, profile editor, Finance dialog, coach/corporate assignment tools, access dialog and membership reader. It now explicitly preserves all information and actions found in those screens.
+
+Before implementation, verify live profile columns and write policies and the authorized membership/history reads. This review inspected code, not this customer's live membership rows; do not infer the reason for an individual missing date or backfill customer records automatically.
 
 ## Approval
 Approval covers the consolidation and the optional staff-confirmed Member since date described above. No application code or records have been changed for this plan.
