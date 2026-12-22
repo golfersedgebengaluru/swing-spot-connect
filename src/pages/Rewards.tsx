@@ -10,13 +10,14 @@ import { RewardsCatalogue } from "@/components/rewards/RewardsCatalogue";
 import { PointsHistory } from "@/components/rewards/PointsHistory";
 import { EarnMethodsCard } from "@/components/rewards/EarnMethodsCard";
 import { GiftedRewardsCard } from "@/components/rewards/GiftedRewardsCard";
+import { shouldShowLoyalty } from "@/lib/rewards-visibility";
 
 export default function Rewards() {
   const { user } = useAuth();
   const { data: currentPoints = 0, isLoading: loadingPoints } = useUserPoints();
   const { data: visibility, isLoading: loadingVis } = usePageVisibility();
 
-  const edgeEnabled = visibility?.["dashboard_edge_rewards_visible"] ?? true;
+  const edgeEnabled = shouldShowLoyalty(visibility);
 
   if (loadingVis) {
     return (

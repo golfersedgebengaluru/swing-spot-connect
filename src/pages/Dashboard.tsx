@@ -24,6 +24,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CouponInput } from "@/components/shop/CouponInput";
 import { ValidateCouponResult, calculateDiscount, useRedeemCoupon } from "@/hooks/useCoupons";
 import { BookingTerms } from "@/components/BookingTerms";
+import { shouldShowRewardPoints } from "@/lib/rewards-visibility";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -179,7 +180,8 @@ export default function Dashboard() {
     { key: "dashboard_leaderboard_rank_visible", label: "Leaderboard Rank", value: "#12", change: "+3", icon: Trophy, positive: true, tooltip: "" },
     { key: "dashboard_reward_points_visible", label: "Reward Points", value: currentPoints.toLocaleString(), change: "", icon: Gift, positive: true, tooltip: "Earned through activity. Redeem for perks in the Rewards section." },
   ];
-  const stats = allStats.filter((s) => visibility?.[s.key] !== false);
+  const showRewardPoints = shouldShowRewardPoints(visibility);
+  const stats = allStats.filter((s) => s.key === "dashboard_reward_points_visible" ? showRewardPoints : visibility?.[s.key] !== false);
   const showRecentVisits = visibility?.dashboard_recent_visits_visible !== false;
   const showUpcomingEvents = visibility?.page_events_visible === true;
 
@@ -271,7 +273,7 @@ export default function Dashboard() {
               <CardTitle className="font-display text-xl">Your Wallet</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className={showRewardPoints ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
                  <div className="flex items-start gap-4 rounded-lg p-4 bg-muted/30">
                   <div className="rounded-xl bg-primary/10 p-3">
                     <Clock className="h-5 w-5 text-primary" />
@@ -291,19 +293,21 @@ export default function Dashboard() {
                     </Link>
                   </div>
                 </div>
-                <div className="flex items-start gap-4 rounded-lg p-4 bg-muted/30">
-                  <div className="rounded-xl bg-accent/10 p-3">
-                    <Gift className="h-5 w-5 text-accent" />
+                {showRewardPoints && (
+                  <div className="flex items-start gap-4 rounded-lg p-4 bg-muted/30">
+                    <div className="rounded-xl bg-accent/10 p-3">
+                      <Gift className="h-5 w-5 text-accent" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-foreground">Reward Points</p>
+                      <p className="font-display text-3xl font-bold text-member-gold">{currentPoints.toLocaleString()}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Earned through activity. Redeem for perks in the Rewards section.</p>
+                      <Link to="/rewards">
+                        <Button variant="link" size="sm" className="mt-1 h-auto p-0 text-xs">View rewards <ArrowRight className="ml-1 h-3 w-3" /></Button>
+                      </Link>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-medium text-foreground">Reward Points</p>
-                    <p className="font-display text-3xl font-bold text-member-gold">{currentPoints.toLocaleString()}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Earned through activity. Redeem for perks in the Rewards section.</p>
-                    <Link to="/rewards">
-                      <Button variant="link" size="sm" className="mt-1 h-auto p-0 text-xs">View rewards <ArrowRight className="ml-1 h-3 w-3" /></Button>
-                    </Link>
-                  </div>
-                </div>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -343,12 +347,14 @@ export default function Dashboard() {
                             <p className="font-medium text-foreground">{visit.bay}</p>
                             <p className="text-sm text-muted-foreground">{visit.date}</p>
                           </div>
-                          <div className="text-right">
-                            <p className="font-display text-2xl font-bold text-member-gold">
-                              +{visit.points}
-                            </p>
-                            <p className="text-sm text-muted-foreground">points earned</p>
-                          </div>
+                          {showRewardPoints && (
+                            <div className="text-right">
+                              <p className="font-display text-2xl font-bold text-member-gold">
+                                +{visit.points}
+                              </p>
+                              <p className="text-sm text-muted-foreground">points earned</p>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

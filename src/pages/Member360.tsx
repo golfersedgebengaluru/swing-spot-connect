@@ -18,6 +18,8 @@ import { useCustomerReport } from "@/hooks/useCustomerReport";
 import { Button } from "@/components/ui/button";
 import { MemberHoursManager } from "@/components/admin/MemberHoursManager";
 import { bookingPaymentLabel } from "@/lib/booking-payment-label";
+import { usePageVisibility } from "@/hooks/usePageVisibility";
+import { shouldShowLoyalty } from "@/lib/rewards-visibility";
 
 type Profile = {
   id: string;
@@ -48,6 +50,8 @@ function Member360Content() {
   const [hoursHistoryOpen, setHoursHistoryOpen] = useState(false);
   const { id } = useParams();
   const { selectedCity } = useAdminCity();
+  const { data: visibility } = usePageVisibility();
+  const showLoyalty = shouldShowLoyalty(visibility);
   const { isAdmin, assignedCities, loading: adminLoading } = useAdmin();
 
   const profileQuery = useQuery({
@@ -143,7 +147,7 @@ function Member360Content() {
   });
 
   const loyaltyQuery = useQuery({
-    queryKey: ["member360", "loyalty", keys], enabled: ready,
+    queryKey: ["member360", "loyalty", keys], enabled: ready && showLoyalty,
     queryFn: async () => {
       const { data, error } = await supabase.from("points_transactions").select("id, type, points, description, created_at").in("user_id", keys).order("created_at", { ascending: false }).limit(8);
       if (error) throw error;
@@ -200,7 +204,7 @@ function Member360Content() {
 
         {leaguesQuery.isLoading ? <SectionSkeleton /> : shouldShowMemberSection(leaguesQuery.data) && <Card><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Trophy className="h-5 w-5" />Leagues</CardTitle></CardHeader><CardContent className="space-y-2">{leaguesQuery.data?.map((league) => <Link key={league.id} to={`/leagues/${league.id}`} className="flex min-h-11 items-center justify-between border-t py-2 text-sm first:border-0"><span>{league.name}</span><span className="capitalize text-muted-foreground">{league.status}{league.scores[0]?.total_score !== null && league.scores[0]?.total_score !== undefined ? ` · ${league.scores[0].total_score}` : ""}</span></Link>)}</CardContent></Card>}
 
-        {loyaltyQuery.isLoading ? <SectionSkeleton /> : shouldShowMemberSection(loyaltyQuery.data) && <Card><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Gift className="h-5 w-5" />Loyalty</CardTitle></CardHeader><CardContent className="space-y-3"><Field label="Points balance" value={profile.points ?? 0} />{loyaltyQuery.data?.slice(0, 5).map((transaction) => <div key={transaction.id} className="flex justify-between border-t pt-2 text-sm"><span>{transaction.description || transaction.type}</span><span>{transaction.points}</span></div>)}</CardContent></Card>}
+        {showLoyalty && (loyaltyQuery.isLoading ? <SectionSkeleton /> : shouldShowMemberSection(loyaltyQuery.data) && <Card><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Gift className="h-5 w-5" />Loyalty</CardTitle></CardHeader><CardContent className="space-y-3"><Field label="Points balance" value={profile.points ?? 0} />{loyaltyQuery.data?.slice(0, 5).map((transaction) => <div key={transaction.id} className="flex justify-between border-t pt-2 text-sm"><span>{transaction.description || transaction.type}</span><span>{transaction.points}</span></div>)}</CardContent></Card>)}
 
         {commerceQuery.isLoading ? <SectionSkeleton /> : shouldShowMemberSection(commerceQuery.data) && <Card><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><ShoppingBag className="h-5 w-5" />Recent commerce orders</CardTitle></CardHeader><CardContent className="space-y-3">{commerceQuery.data?.slice(0, 5).map((order) => <div key={order.id} className="flex justify-between border-t pt-2 text-sm"><span>{dateLabel(order.created_at)} · <span className="capitalize">{order.status}</span></span><span>{Number(order.total_price).toFixed(2)}</span></div>)}</CardContent></Card>}
 

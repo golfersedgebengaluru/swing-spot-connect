@@ -20,6 +20,8 @@ import { NominationCard } from "@/components/NominationCard";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { usePageVisibility } from "@/hooks/usePageVisibility";
+import { shouldShowLoyalty, shouldShowRewardPoints } from "@/lib/rewards-visibility";
 
 
 export default function Profile() {
@@ -29,6 +31,9 @@ export default function Profile() {
   const { data: balance } = useUserHoursBalance();
   const { data: currentPoints = 0 } = useUserPoints();
   const { data: cities } = useCities();
+  const { data: visibility } = usePageVisibility();
+  const showRewardPoints = shouldShowRewardPoints(visibility);
+  const showLoyalty = shouldShowLoyalty(visibility);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -186,10 +191,12 @@ export default function Profile() {
                         <p className="font-medium text-foreground mt-1">{(profile as any)?.phone || "Not set"}</p>
                       )}
                     </div>
-                    <div>
-                      <Label className="text-muted-foreground text-xs uppercase tracking-wide">Tier</Label>
-                      <p className="font-medium text-foreground mt-1 capitalize">{profile?.tier || "Bronze"}</p>
-                    </div>
+                    {showLoyalty && (
+                      <div>
+                        <Label className="text-muted-foreground text-xs uppercase tracking-wide">Tier</Label>
+                        <p className="font-medium text-foreground mt-1 capitalize">{profile?.tier || "Bronze"}</p>
+                      </div>
+                    )}
                     <div>
                       <Label className="text-muted-foreground text-xs uppercase tracking-wide">Membership</Label>
                       <p className="font-medium text-foreground mt-1 capitalize">
@@ -208,7 +215,7 @@ export default function Profile() {
           </Card>
 
           {/* Stats Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+          <div className={`grid gap-4 sm:grid-cols-2 ${showRewardPoints ? "lg:grid-cols-4" : "lg:grid-cols-3"} mb-6`}>
             <Card className="bg-card shadow-md rounded-xl">
               <CardContent className="p-5">
                 <div className="flex items-center justify-between">
@@ -223,19 +230,21 @@ export default function Profile() {
                 </div>
               </CardContent>
             </Card>
-            <Card className="bg-card shadow-md rounded-xl">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xs text-muted-foreground uppercase tracking-wide">Reward Points</p>
-                    <p className="font-display text-2xl font-bold text-foreground mt-1">{currentPoints.toLocaleString()}</p>
+            {showRewardPoints && (
+              <Card className="bg-card shadow-md rounded-xl">
+                <CardContent className="p-5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Reward Points</p>
+                      <p className="font-display text-2xl font-bold text-foreground mt-1">{currentPoints.toLocaleString()}</p>
+                    </div>
+                    <div className="rounded-xl bg-primary/10 p-3">
+                      <Gift className="h-5 w-5 text-primary" />
+                    </div>
                   </div>
-                  <div className="rounded-xl bg-primary/10 p-3">
-                    <Gift className="h-5 w-5 text-primary" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            )}
             <Card className="bg-card shadow-md rounded-xl">
               <CardContent className="p-5">
                 <div className="flex items-center justify-between">

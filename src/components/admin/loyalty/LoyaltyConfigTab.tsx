@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Loader2, Save } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLoyaltyConfig, useSaveLoyaltyConfig } from "@/hooks/useLoyalty";
@@ -51,12 +52,26 @@ export function LoyaltyConfigTab() {
         <CardContent className="space-y-4">
           {(config ?? []).map((c) => (
             <div key={c.key} className="grid grid-cols-3 gap-4 items-center">
-              <Label className="text-sm">{configLabels[c.key] ?? c.key}</Label>
-              <Input
-                className="col-span-2"
-                value={edits[c.key] ?? ""}
-                onChange={(e) => setEdits({ ...edits, [c.key]: e.target.value })}
-              />
+              <Label htmlFor={c.key} className="text-sm">{configLabels[c.key] ?? c.key}</Label>
+              {c.key === "is_program_active" ? (
+                <div className="col-span-2 flex items-center gap-3">
+                  <Switch
+                    id={c.key}
+                    checked={(edits[c.key] ?? c.value) === "true"}
+                    onCheckedChange={(active) => setEdits({ ...edits, [c.key]: active ? "true" : "false" })}
+                  />
+                  <span className="text-sm text-muted-foreground">
+                    {(edits[c.key] ?? c.value) === "true" ? "On" : "Off"}
+                  </span>
+                </div>
+              ) : (
+                <Input
+                  id={c.key}
+                  className="col-span-2"
+                  value={edits[c.key] ?? ""}
+                  onChange={(e) => setEdits({ ...edits, [c.key]: e.target.value })}
+                />
+              )}
             </div>
           ))}
           <div className="flex justify-end pt-2">

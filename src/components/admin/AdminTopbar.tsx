@@ -17,6 +17,8 @@ import { useAdmin } from "@/hooks/useAdmin";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { usePageVisibility } from "@/hooks/usePageVisibility";
+import { shouldShowLoyalty } from "@/lib/rewards-visibility";
 
 interface AdminTopbarProps {
   title: string;
@@ -63,6 +65,8 @@ function AdminProfilePopover() {
   const { user } = useAuth();
   const { data: profile } = useUserProfile();
   const { data: cities } = useCities();
+  const { data: visibility } = usePageVisibility();
+  const showLoyalty = shouldShowLoyalty(visibility);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -200,11 +204,13 @@ function AdminProfilePopover() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs text-muted-foreground uppercase tracking-wide">Tier</Label>
-                <p className="text-sm text-foreground mt-0.5 capitalize">{profile?.tier || "Bronze"}</p>
-              </div>
+            <div className={showLoyalty ? "grid grid-cols-2 gap-3" : "grid grid-cols-1 gap-3"}>
+              {showLoyalty && (
+                <div>
+                  <Label className="text-xs text-muted-foreground uppercase tracking-wide">Tier</Label>
+                  <p className="text-sm text-foreground mt-0.5 capitalize">{profile?.tier || "Bronze"}</p>
+                </div>
+              )}
               <div>
                 <Label className="text-xs text-muted-foreground uppercase tracking-wide">Membership</Label>
                 <p className="text-sm text-foreground mt-0.5 capitalize">{profile?.user_type || "Registered"}</p>
