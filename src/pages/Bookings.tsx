@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CalendarIcon, Clock, MapPin, Loader2, AlertTriangle, LayoutGrid, GraduationCap, Building2, Info } from "lucide-react";
+import { CalendarIcon, Clock, MapPin, Loader2, AlertTriangle, LayoutGrid, GraduationCap, Building2, Info, Wallet } from "lucide-react";
 import { format, addDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,7 +17,10 @@ import { useBayHolidays } from "@/hooks/useBayHolidays";
 import { isDateBlocked, getBlockedReason } from "@/lib/bay-schedule-utils";
 import { getBookableWindow } from "@/lib/extended-hours";
 import { useToast } from "@/hooks/use-toast";
-import { Navigate, Link } from "react-router-dom";
+import { Navigate } from "react-router-dom";
+import { useMemberCredit, creditMoney } from "@/hooks/useMemberCredit";
+import { useCityBaysCurrency } from "@/hooks/useCurrency";
+import { BookingPaymentActions } from "@/components/BookingPaymentActions";
 
 import { useProfileBillingInfo } from "@/hooks/useCorporateAccounts";
 
@@ -27,7 +30,8 @@ export default function Bookings() {
   const { data: bays, isLoading: loadingBays } = useBays();
   const { data: profile } = useUserProfile();
   const { data: corporateMemberships } = useProfileBillingInfo(profile?.id);
-  const { data: balance } = useUserHoursBalance();
+  const { data: balance, isLoading: hoursLoading, isError: hoursError } = useUserHoursBalance();
+  const { data: credit, isLoading: creditLoading, error: creditError, refetch: refreshCredit } = useMemberCredit();
   const updateCity = useUpdatePreferredCity();
   const createBooking = useCreateBooking();
 
@@ -43,6 +47,8 @@ export default function Bookings() {
   const { data: cities = [] } = useCities();
 
   const effectiveCity = selectedCity || profile?.preferred_city || "";
+  const { code: currency } = useCityBaysCurrency(effectiveCity);
+  const cashBalances = (credit?.balances ?? []).filter((entry) => Number.isFinite(entry.available) && entry.available > 0 && (!effectiveCity || entry.currency === currency));
 
   // Active bays for selected city
   const cityBays = useMemo(() => {
@@ -96,9 +102,6 @@ export default function Bookings() {
     }
     return practiceHoursFor(currentBay, duration);
   }, [sessionType, currentBay, duration]);
-  // Practice on a bay set to "pay only" (e.g. Bunker Bay) can't use member hours.
-  const hoursNotAccepted = hoursToDeduct === null;
-
   // Whether this booking needs approval
   const needsApproval = sessionType === "coaching" && currentBay?.coaching_mode === "approval_required";
 
@@ -187,7 +190,7 @@ export default function Bookings() {
 
           {/* Balance Card */}
           <Card className="mb-6 shadow-elegant">
-            <CardContent className="flex items-center justify-between p-4">
+            <CardContent className="flex flex-wrap items-center gap-x-10 gap-y-4 p-4">
               <div className="flex items-center gap-3">
                 <div className="rounded-xl bg-primary/10 p-3">
                   <Clock className="h-5 w-5 text-primary" />
@@ -195,15 +198,23 @@ export default function Bookings() {
                 <div>
                   <p className="text-sm text-muted-foreground">Hours Balance</p>
                   <p className="font-display text-2xl font-bold text-foreground">
-                    {balance?.remaining ?? 0}h
+                    {hoursLoading ? "…" : hoursError ? "Unavailable" : `${balance?.remaining ?? 0}h`}
                   </p>
                 </div>
               </div>
-              {(balance?.remaining ?? 0) <= 2 && (
+              {!hoursLoading && !hoursError && (balance?.remaining ?? 0) <= 2 && (
                 <Badge variant="destructive" className="flex items-center gap-1">
                   <AlertTriangle className="h-3 w-3" /> Low Balance
                 </Badge>
               )}
+              {creditLoading ? <p role="status" className="text-sm text-muted-foreground">Checking cash balance…</p> : creditError ? (
+                <div role="alert" className="text-sm"><p>Cash balance could not be checked.</p><Button variant="outline" size="sm" onClick={() => refreshCredit()}>Retry cash balance</Button></div>
+              ) : cashBalances.map((entry) => (
+                <div key={entry.currency} className="flex items-center gap-3">
+                  <div className="rounded-xl bg-primary/10 p-3"><Wallet className="h-5 w-5 text-primary" /></div>
+                  <div><p className="text-sm text-muted-foreground">Cash Balance</p><p className="font-display text-2xl font-bold text-foreground">{creditMoney(entry.available, entry.currency)}</p></div>
+                </div>
+              ))}
             </CardContent>
           </Card>
 
@@ -438,26 +449,20 @@ export default function Bookings() {
                             <p><span className="font-medium text-foreground">Date:</span> {format(new Date(selectedSlot), "PPP")}</p>
                             <p><span className="font-medium text-foreground">Time:</span> {format(new Date(selectedSlot), "h:mm a")} – {endTime ? format(new Date(endTime), "h:mm a") : ""}</p>
                             <p><span className="font-medium text-foreground">Duration:</span> {duration / 60}h</p>
-                            <p><span className="font-medium text-foreground">Hours deducted:</span> {needsApproval ? "Deducted on approval" : hoursNotAccepted ? "Not available — this bay is pay-per-use" : `${hoursToDeduct}h`}</p>
+                            {needsApproval && <p><span className="font-medium text-foreground">Hours deducted:</span> Deducted on approval</p>}
                           </div>
-                          <Button
-                            className="mt-4 w-full"
-                            onClick={handleBook}
-                            disabled={!canBook || createBooking.isPending || (!needsApproval && (hoursNotAccepted || (balance?.remaining ?? 0) < (hoursToDeduct ?? 0)))}
-                          >
-                            {createBooking.isPending ? (
-                              <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Booking...</>
-                            ) : !needsApproval && hoursNotAccepted ? (
-                              "Hours not accepted for this bay"
-                            ) : !needsApproval && (balance?.remaining ?? 0) < (hoursToDeduct ?? 0) ? (
-                              "Insufficient Hours"
-                            ) : needsApproval ? (
-                              "Request Coaching Session"
-                            ) : (
-                              "Confirm Booking"
-                            )}
-                          </Button>
-                          {sessionType !== "coaching" && <Button variant="outline" className="mt-2 w-full" asChild><Link to={`/book?${new URLSearchParams({ city: effectiveCity, bay: currentBay?.id || "", date: dateStr || "", start: selectedSlot, duration: String(duration), players: String(numPlayers) })}`}>Pay with credit or online</Link></Button>}
+                          <BookingPaymentActions
+                            remaining={balance?.remaining ?? 0}
+                            hoursRequired={hoursToDeduct}
+                            hoursLoading={hoursLoading}
+                            hoursError={hoursError}
+                            needsApproval={needsApproval}
+                            coaching={sessionType === "coaching"}
+                            canBook={canBook}
+                            pending={createBooking.isPending}
+                            onBook={handleBook}
+                            paymentUrl={`/book?${new URLSearchParams({ city: effectiveCity, bay: currentBay?.id || "", date: dateStr || "", start: selectedSlot, duration: String(duration), players: String(numPlayers) })}`}
+                          />
                         </div>
                       )}
                     </>
