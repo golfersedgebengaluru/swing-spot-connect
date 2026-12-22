@@ -464,7 +464,7 @@ export function AdminBookingLogsTab() {
                         🚫 Cancel
                       </Badge>
                     )}
-                    {["confirmed","pending"].includes(b.status) && !b.parent_booking_id && <Button size="sm" variant="outline" onClick={()=>setEditBooking(b)}>Edit date / time</Button>}
+                    {["confirmed","pending"].includes(b.status) && !b.parent_booking_id && <Button size="sm" variant="outline" className="h-auto mt-1 ml-1 rounded-full text-[10px] font-semibold px-1.5 py-0" onClick={()=>setEditBooking(b)}>Edit</Button>}
                     {b.status === "confirmed" && !b.parent_booking_id && (
                       <Badge
                         onClick={() => { setParticipantOf(b); setManualBookingOpen(true); }}
