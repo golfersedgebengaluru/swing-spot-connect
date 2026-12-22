@@ -1,0 +1,11 @@
+import { beforeEach, it, expect, vi } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { StaffEditProfileDialog } from "@/components/admin/StaffEditProfileDialog";
+const state=vi.hoisted(()=>({ save:vi.fn(), error:null as Error|null, pending:false, toast:vi.fn() }));
+vi.mock("@/contexts/AdminCityContext",()=>({useAdminCity:()=>({availableCities:["Chennai"]})}));
+vi.mock("@/hooks/use-toast",()=>({useToast:()=>({toast:state.toast})}));
+vi.mock("@/hooks/useStaffMemberProfile",()=>({useStaffMemberProfile:()=>({data:{id:"profile",display_name:"Original",email:"test@example.com",phone:"123",preferred_city:"Chennai",member_since:null},error:state.error,refetch:vi.fn()}),useUpdateStaffMemberProfile:()=>({mutateAsync:state.save,isPending:state.pending})}));
+beforeEach(()=>{state.save.mockReset().mockResolvedValue({id:"profile"});state.toast.mockReset();state.error=null;state.pending=false;});
+it("saves the explicit joining date through the shared operation",async()=>{const close=vi.fn();render(<StaffEditProfileDialog profileId="profile" derivedSince="2020-01-01" onClose={close}/>);expect(screen.getByText(/1 Jan 2020/)).toBeInTheDocument();fireEvent.change(screen.getByLabelText("Member since"),{target:{value:"2019-01-01"}});fireEvent.click(screen.getByRole("button",{name:/^Save$/}));await waitFor(()=>expect(close).toHaveBeenCalledOnce());expect(state.save).toHaveBeenCalledWith({id:"profile",name:"Original",email:"test@example.com",phone:"123",city:"Chennai",memberSince:"2019-01-01"});});
+it("failed saves keep the editor open and do not claim success",async()=>{state.save.mockRejectedValue(new Error("Not allowed"));const close=vi.fn();render(<StaffEditProfileDialog profileId="profile" onClose={close}/>);fireEvent.click(screen.getByRole("button",{name:/^Save$/}));await waitFor(()=>expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({title:"Profile not saved"})));expect(close).not.toHaveBeenCalled();});
+it("a failed profile read cannot become a blank editable profile",()=>{state.error=new Error("Failed");render(<StaffEditProfileDialog profileId="profile" onClose={vi.fn()}/>);expect(screen.getByRole("alert")).toHaveTextContent("Could not load this profile");expect(screen.queryByRole("button",{name:/^Save$/})).not.toBeInTheDocument();});

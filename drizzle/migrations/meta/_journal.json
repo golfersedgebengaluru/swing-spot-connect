@@ -484,6 +484,13 @@
       "when": 1797918474323,
       "tag": "0068_member_own_category_label",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797963143444,
+      "tag": "0069_staff_member_since_and_profile_editor",
+      "breakpoints": true
     }
   ]
 }

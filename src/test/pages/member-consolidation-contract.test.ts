@@ -26,11 +26,10 @@ describe("members consolidation", () => {
     expect(matchesMemberFilter("member", "registered-user", null)).toBe(false);
   });
 
-  it("prepends Member360 while preserving existing actions", () => {
-    const member360 = users.indexOf("Member360");
-    const viewProfile = users.indexOf("View Profile");
-    expect(member360).toBeGreaterThan(-1);
-    expect(member360).toBeLessThan(viewProfile);
+  it("exposes one View Member while preserving existing actions", () => {
+    expect(users).toContain("View Member");
+    expect(users).not.toContain("View Profile");
+    expect(users).toContain("StaffEditProfileDialog");
     for (const action of ["Edit Profile", "Allocate Points", "Points History", "Booking History", "Finance", "Manage Access", "Extended Hours", "Delete User"]) {
       expect(users).toContain(action);
     }
@@ -46,7 +45,9 @@ describe("Member360 contract", () => {
 
   it("uses dual-key identity, independent queries, and existing access scope", () => {
     expect(page).toContain("identityKeys(profile)");
-    for (const section of ["membership", "bookings", "training", "leagues", "loyalty", "commerce"]) {
+    expect(page).toContain("useCustomerMemberships(keys, ready)");
+    expect(page).toContain('["member360", "first-hours-purchase", keys');
+    for (const section of ["bookings", "training", "leagues", "loyalty", "commerce"]) {
       expect(page).toContain(`["member360", "${section}", keys`);
     }
     expect(page).toContain('assignedCities.includes(profile.preferred_city)');

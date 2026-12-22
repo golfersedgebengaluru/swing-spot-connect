@@ -1,6 +1,6 @@
 import { useMemberCategories } from "@/hooks/useMemberCategories";
 import { useState, useRef, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Plus, Loader2, MinusCircle, PlusCircle, Star, Award, UserCheck, ChevronLeft, ChevronRight, Clock, MoreHorizontal, Pencil, History, Trash2, Search, Wallet, Eye, ShieldCheck, CircleUserRound, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { CustomerFinanceDialog } from "@/components/admin/CustomerFinanceDialog";
-import { ViewUserProfileDialog } from "@/components/admin/ViewUserProfileDialog";
+import { StaffEditProfileDialog } from "@/components/admin/StaffEditProfileDialog";
 import { UserAccessDialog } from "@/components/admin/UserAccessDialog";
 import { useToast } from "@/hooks/use-toast";
 import { useRewards } from "@/hooks/useRewards";
@@ -304,27 +304,6 @@ function InlineAllocatePointsForm({ displayName, onSave, onCancel }: { displayNa
   );
 }
 
-function EditProfileForm({ profile, onSave, onCancel }: { profile: any; onSave: (data: { display_name: string; email: string; phone: string; preferred_city: string }) => void; onCancel: () => void }) {
-  const [form, setForm] = useState({
-    display_name: profile.display_name || "",
-    email: profile.email || "",
-    phone: profile.phone || "",
-    preferred_city: profile.preferred_city || "",
-  });
-  return (
-    <div className="space-y-4">
-      <div><Label>Display Name</Label><Input value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} /></div>
-      <div><Label>Email</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
-      <div><Label>Phone</Label><Input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
-      <CityField value={form.preferred_city} onChange={(preferred_city) => setForm({ ...form, preferred_city })} />
-      <div className="flex gap-2 justify-end">
-        <Button variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button onClick={() => onSave(form)} disabled={!form.display_name.trim()}>Save</Button>
-      </div>
-    </div>
-  );
-}
-
 // ─── Helpers ─────────────────────────────────────────────────────
 
 function getInitials(name?: string | null) {
@@ -341,6 +320,8 @@ export function AdminAllUsersTab() {
   const { data: visibility } = usePageVisibility();
   const showLoyalty = shouldShowLoyalty(visibility);
   const navigate = useNavigate();
+  const location = useLocation();
+  const restored = location.state?.memberDirectory;
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -354,9 +335,9 @@ export function AdminAllUsersTab() {
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [allProfiles, setAllProfiles] = useState<any[]>([]);
   const [deleteConfirm, setDeleteConfirm] = useState<any>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [page, setPage] = useState(0);
-  const [sort, setSort] = useState<CustomerSort | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>(restored?.searchQuery ?? "");
+  const [page, setPage] = useState<number>(restored?.page ?? 0);
+  const [sort, setSort] = useState<CustomerSort | null>(restored?.sort ?? null);
   const toggleSort = (key: string) => {
     setPage(0);
     setSort(current => (current?.key === key ? { key, dir: current.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
@@ -367,10 +348,11 @@ export function AdminAllUsersTab() {
   const { isAdmin, assignedCities } = useAdmin();
   const { selectedCity, availableCities } = useAdminCity();
 
-  const [reportFilters, setReportFilters] = useState(initialCustomerFilters);
+  const [reportFilters, setReportFilters] = useState<typeof initialCustomerFilters>(restored?.reportFilters ?? initialCustomerFilters);
   const [exporting, setExporting] = useState(false);
   const [reviewMode, setReviewMode] = useState<CustomerReviewMode | null>(null);
-  useEffect(() => { setPage(0); }, [selectedCity]);
+  const previousCity = useRef(selectedCity);
+  useEffect(() => { if (previousCity.current !== selectedCity) setPage(0); previousCity.current = selectedCity; }, [selectedCity]);
   const dashboardPreset = searchParams.get("preset");
   useEffect(() => {
     if (dashboardPreset === "renewal-opportunities" || dashboardPreset === "inactive-repeat") {
@@ -387,7 +369,7 @@ export function AdminAllUsersTab() {
   const totalUsers = report?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalUsers / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
-  useEffect(() => { if (page !== safePage) setPage(safePage); }, [page, safePage]);
+  useEffect(() => { if (report && page !== safePage) setPage(safePage); }, [page, safePage, report]);
   const paginated = report?.rows ?? [];
   const exportCustomers = async () => {
     if (!report) return;
@@ -484,23 +466,6 @@ export function AdminAllUsersTab() {
     }
   };
 
-  const handleEditProfile = async (profileId: string, data: { display_name: string; email: string; phone: string; preferred_city: string }) => {
-    const { error } = await supabase.from("profiles").update({
-      display_name: data.display_name.trim() || null,
-      email: data.email.trim() || null,
-      phone: data.phone.trim() || null,
-      preferred_city: data.preferred_city.trim() || null,
-    }).eq("id", profileId);
-    if (error) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    } else {
-      toast({ title: "Profile updated" });
-      queryClient.invalidateQueries({ queryKey: ["admin_all_users"] });
-      setDialogOpen(null);
-      setSelectedUser(null);
-    }
-  };
-
   const handleDeleteUser = async (profileId: string, displayName: string) => {
     const { error } = await supabase.from("profiles").delete().eq("id", profileId);
     if (error) {
@@ -591,20 +556,7 @@ export function AdminAllUsersTab() {
         <MemberHoursManager member={selectedUser} mode="adjust" selectedCity={selectedCity} onClose={() => { setDialogOpen(null); setSelectedUser(null); }} />
       )}
 
-      <Dialog open={dialogOpen === "editprofile"} onOpenChange={(open) => { setDialogOpen(open ? "editprofile" : null); if (!open) setSelectedUser(null); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Edit Profile</DialogTitle></DialogHeader>
-          {selectedUser && <EditProfileForm profile={selectedUser} onSave={(data) => handleEditProfile(selectedUser.id, data)} onCancel={() => { setDialogOpen(null); setSelectedUser(null); }} />}
-        </DialogContent>
-      </Dialog>
-
-      {selectedUser && dialogOpen === "viewprofile" && (
-        <ViewUserProfileDialog
-          user={selectedUser}
-          onClose={() => { setDialogOpen(null); setSelectedUser(null); }}
-          onEdit={() => setDialogOpen("editprofile")}
-        />
-      )}
+      {selectedUser && dialogOpen === "editprofile" && <StaffEditProfileDialog profileId={selectedUser.id} onClose={() => { setDialogOpen(null); setSelectedUser(null); }} />}
 
       {selectedUser && dialogOpen === "access" && (
         <UserAccessDialog
@@ -735,13 +687,10 @@ export function AdminAllUsersTab() {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-56 max-h-[calc(100dvh-2rem)] overflow-y-auto">
-                              <DropdownMenuItem onClick={() => navigate(`/members/${u.id}/360`)}>
-                                <CircleUserRound className="mr-2 h-4 w-4" />Member360
+                              <DropdownMenuItem onClick={() => navigate(`/members/${u.id}/360`, { state: { returnTo: `${location.pathname}${location.search}`, returnState: { memberDirectory: { searchQuery, page, sort, reportFilters } } } })}>
+                                <CircleUserRound className="mr-2 h-4 w-4" />View Member
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => { setSelectedUser(u); setDialogOpen("viewprofile"); }}>
-                                <Eye className="mr-2 h-4 w-4" />View Profile
-                              </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => { setSelectedUser(u); setDialogOpen("editprofile"); }}>
                                 <Pencil className="mr-2 h-4 w-4" />Edit Profile
                               </DropdownMenuItem>

@@ -212,9 +212,9 @@ describe("browser is no longer load-bearing for payment finalization", () => {
     );
   });
 
-  it("hour purchase no longer calls confirm-hour-purchase from the Razorpay handler", () => {
+  it("dashboard no longer performs hour purchases or client-side fulfillment", () => {
     expect(dashboardSrc).not.toMatch(/invoke\("confirm-hour-purchase"/);
-    expect(dashboardSrc).toMatch(/waitForPaymentFinalization\(\s*"pending_purchases"/);
+    expect(dashboardSrc).not.toMatch(/Buy Hours|createRazorpayOrder|waitForPaymentFinalization/);
   });
 
   it("poller resolves on status='completed', surfaces 'failed', returns 'timeout' otherwise", () => {

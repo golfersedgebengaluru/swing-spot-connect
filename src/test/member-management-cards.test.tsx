@@ -1,0 +1,17 @@
+import { beforeEach, it, expect, vi } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { MemberManagementCards } from "@/components/admin/MemberManagementCards";
+const state=vi.hoisted(()=>({ admin:true, roles:["coach","site_admin"], error:null as Error|null, toggle:vi.fn() }));
+vi.mock("@/hooks/useAdmin",()=>({useAdmin:()=>({isAdmin:state.admin})}));
+vi.mock("@/hooks/useUserAccessDetails",()=>({useUserAccessDetails:()=>({data:{roles:state.roles,siteAdmin:true,cities:["Chennai"],admin:false},error:state.error,refetch:vi.fn()})}));
+vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:vi.fn()}),useMutation:()=>({mutate:state.toggle})}));
+vi.mock("@/hooks/use-toast",()=>({useToast:()=>({toast:vi.fn()})}));
+vi.mock("@/components/admin/UserCoachAssignment",()=>({UserCoachAssignment:()=> <div>Existing coach assignment</div>}));
+vi.mock("@/components/admin/UserCorporateAssignment",()=>({UserCorporateAssignment:()=> <div>Existing corporate assignment</div>}));
+vi.mock("@/components/admin/UserAccessDialog",()=>({UserAccessDialog:()=> <div>Existing access editor</div>}));
+const profile={id:"profile",user_id:"account",display_name:"Member",email:null,extended_hours_access:true};
+beforeEach(()=>{state.admin=true;state.error=null;state.toggle.mockReset();});
+it("preserves coach/corporate tools, every role, locations and extended-hours action",()=>{render(<MemberManagementCards profile={profile}/>);expect(screen.getByText("Existing coach assignment")).toBeInTheDocument();expect(screen.getByText("Existing corporate assignment")).toBeInTheDocument();expect(screen.getByText("Coach")).toBeInTheDocument();expect(screen.getByText("Site-Admin")).toBeInTheDocument();expect(screen.getByText("Assigned locations: Chennai")).toBeInTheDocument();fireEvent.click(screen.getByRole("button",{name:"Disable Extended Hours"}));expect(state.toggle).toHaveBeenCalledOnce();fireEvent.click(screen.getByRole("button",{name:"Manage Access"}));expect(screen.getByText("Existing access editor")).toBeInTheDocument();});
+it("preserves profile-only distinction without inventing an account",()=>{render(<MemberManagementCards profile={{...profile,user_id:null}}/>);expect(screen.getByText(/Profile-only member/)).toBeInTheDocument();expect(screen.queryByText("Sign-in account linked")).not.toBeInTheDocument();});
+it("does not offer role grants to site staff",()=>{state.admin=false;render(<MemberManagementCards profile={profile}/>);expect(screen.queryByRole("button",{name:"Manage Access"})).not.toBeInTheDocument();});
+it("does not present failed access reads as a standard account",()=>{state.error=new Error("Failed");render(<MemberManagementCards profile={profile}/>);expect(screen.getByRole("alert")).toHaveTextContent("Could not load access");expect(screen.queryByText(/Standard user/)).not.toBeInTheDocument();});

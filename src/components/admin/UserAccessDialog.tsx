@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useUserAccessDetails } from "@/hooks/useUserAccessDetails";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAllCities } from "@/hooks/useBookings";
 import { useToast } from "@/hooks/use-toast";
@@ -34,23 +35,7 @@ export function UserAccessDialog({ user, open, onClose }: Props) {
   const [initial, setInitial] = useState({ admin: false, siteAdmin: false, coach: false, cities: [] as string[] });
   const [saving, setSaving] = useState(false);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["user-access", authUserId],
-    enabled: !!authUserId && open,
-    queryFn: async () => {
-      const [{ data: roles }, { data: cityRows }] = await Promise.all([
-        supabase.from("user_roles").select("role").eq("user_id", authUserId!),
-        supabase.from("site_admin_cities" as any).select("city").eq("user_id", authUserId!),
-      ]);
-      const roleSet = new Set((roles ?? []).map((r: any) => r.role as string));
-      return {
-        admin: roleSet.has("admin"),
-        siteAdmin: roleSet.has("site_admin"),
-        coach: roleSet.has("coach"),
-        cities: (cityRows ?? []).map((c: any) => c.city as string),
-      };
-    },
-  });
+  const { data, isLoading, error: accessError, refetch: refreshAccess } = useUserAccessDetails(authUserId, open);
 
   useEffect(() => {
     if (data) {
@@ -139,7 +124,7 @@ export function UserAccessDialog({ user, open, onClose }: Props) {
           <DialogTitle>Manage Access — {user.display_name || user.email}</DialogTitle>
         </DialogHeader>
 
-        {isLoading ? (
+        {accessError ? <div role="alert"><p>Could not load access.</p><Button variant="outline" onClick={() => refreshAccess()}>Retry access</Button></div> : isLoading ? (
           <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
         ) : (
           <div className="space-y-4 py-2">
@@ -188,7 +173,7 @@ export function UserAccessDialog({ user, open, onClose }: Props) {
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={saving || isLoading}>
+          <Button onClick={save} disabled={saving || isLoading || !!accessError}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
           </Button>

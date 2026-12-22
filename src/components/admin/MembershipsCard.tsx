@@ -132,11 +132,13 @@ function CancelMembershipDialog({ membership, symbol, onClose }: { membership: M
 
 /** Memberships sold from the go-live date on, with validity, hours left and a staff cancel action. */
 export function MembershipsCard({ keys }: { keys: (string | null | undefined)[] }) {
-  const { data: memberships = [] } = useCustomerMemberships(keys);
+  const { data: memberships = [], isLoading, error, refetch } = useCustomerMemberships(keys);
   const [cancelling, setCancelling] = useState<MembershipRow | null>(null);
   const { data: bays } = useBays();
   const symbolFor = (city: string) => getCurrencySymbol(bays?.find((b) => b.city === city)?.currency ?? "INR");
   const today = format(new Date(), "yyyy-MM-dd");
+  if (isLoading) return <p role="status" className="text-sm">Loading memberships…</p>;
+  if (error) return <div role="alert" className="text-sm"><p>Could not load membership validity.</p><Button size="sm" variant="outline" onClick={() => refetch()}>Retry memberships</Button></div>;
   if (memberships.length === 0) return null;
 
   return (

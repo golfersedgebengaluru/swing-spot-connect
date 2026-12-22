@@ -5849,6 +5849,7 @@ export type Database = {
           extended_hours_access: boolean
           handicap: number | null
           id: string
+          member_since: string | null
           parent_consent_at: string | null
           parent_consent_status: string | null
           parent_consent_token: string | null
@@ -5875,6 +5876,7 @@ export type Database = {
           extended_hours_access?: boolean
           handicap?: number | null
           id?: string
+          member_since?: string | null
           parent_consent_at?: string | null
           parent_consent_status?: string | null
           parent_consent_token?: string | null
@@ -5900,6 +5902,7 @@ export type Database = {
           extended_hours_access?: boolean
           handicap?: number | null
           id?: string
+          member_since?: string | null
           parent_consent_at?: string | null
           parent_consent_status?: string | null
           parent_consent_token?: string | null
@@ -8137,6 +8140,48 @@ export type Database = {
           current_status: string
           existing_booking_id: string
         }[]
+      }
+      update_staff_member_profile: {
+        Args: {
+          p_city: string
+          p_email: string
+          p_member_since: string
+          p_name: string
+          p_phone: string
+          p_profile: string
+        }
+        Returns: {
+          apple_user_id: string | null
+          avatar_url: string | null
+          billing_mode: string
+          corporate_account_id: string | null
+          created_at: string
+          date_of_birth: string | null
+          display_name: string | null
+          email: string | null
+          extended_hours_access: boolean
+          handicap: number | null
+          id: string
+          member_since: string | null
+          parent_consent_at: string | null
+          parent_consent_status: string | null
+          parent_consent_token: string | null
+          parent_email: string | null
+          phone: string | null
+          points: number | null
+          preferred_city: string | null
+          tier: string | null
+          total_rounds: number | null
+          updated_at: string
+          user_id: string | null
+          user_type: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "profiles"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       upsert_member_hours: {
         Args: { p_hours: number; p_user_id: string }

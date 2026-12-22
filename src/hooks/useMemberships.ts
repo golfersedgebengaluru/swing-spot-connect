@@ -28,19 +28,19 @@ export async function fetchMembershipTerms(toDay: string, city?: string): Promis
 }
 
 /** A customer's memberships, newest first. `keys` are the customer's sign-in id and/or profile id. */
-export function useCustomerMemberships(keys: (string | null | undefined)[]) {
+export function useCustomerMemberships(keys: (string | null | undefined)[], enabled = true) {
   const ids = [...new Set(keys.filter(Boolean) as string[])];
   return useQuery({
     queryKey: ["memberships", "customer", ids],
-    enabled: ids.length > 0,
+    enabled: enabled && ids.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase
+      return fetchAllPaged<MembershipRow>((from, to) => supabase
         .from("memberships")
         .select("*")
         .in("user_id", ids)
-        .order("sold_on", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
+        .order("sold_on", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to));
     },
   });
 }

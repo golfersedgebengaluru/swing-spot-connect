@@ -1,0 +1,31 @@
+// @vitest-environment node
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
+const admin="00000000-0000-0000-0000-000000000001", staff="00000000-0000-0000-0000-000000000002", member="00000000-0000-0000-0000-000000000003";
+let db: PGlite;
+beforeAll(async () => {
+ db = new PGlite();
+ await db.exec(`CREATE ROLE authenticated;CREATE ROLE anon;CREATE ROLE service_role;CREATE SCHEMA auth;GRANT USAGE ON SCHEMA public,auth TO authenticated,anon;
+ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$SELECT nullif(current_setting('test.actor',true),'')::uuid$$;
+ CREATE TABLE profiles(id uuid PRIMARY KEY,user_id uuid,display_name text,email text,phone text,preferred_city text);
+ CREATE TABLE bays(city text);INSERT INTO bays VALUES('Bengaluru'),('Chennai');
+ CREATE FUNCTION has_role(uuid,text) RETURNS boolean LANGUAGE sql AS $$SELECT $1='${admin}' AND $2='admin'$$;
+ CREATE FUNCTION has_city_access(uuid,text) RETURNS boolean LANGUAGE sql AS $$SELECT $1='${admin}' OR ($1='${staff}' AND $2='Bengaluru')$$;
+ CREATE FUNCTION member_document_access(text) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=public AS $$SELECT EXISTS(SELECT 1 FROM profiles WHERE id=$1::uuid AND (auth.uid()='${admin}' OR (auth.uid()='${staff}' AND preferred_city='Bengaluru')))$$;
+ GRANT SELECT,INSERT,UPDATE ON profiles TO authenticated;`);
+ await db.exec(readFileSync('drizzle/migrations/0069_staff_member_since_and_profile_editor.sql','utf8'));
+},30000);
+afterAll(async()=>db?.close());
+beforeEach(async()=>{await db.exec(`RESET ROLE;SET test.actor='${admin}';TRUNCATE profiles;INSERT INTO profiles(id,user_id,display_name,preferred_city) VALUES('${member}','${member}','Original','Bengaluru');`);});
+const save = (date: string|null = '2020-01-01', city='Bengaluru') => db.query("SELECT (update_staff_member_profile($1,' Edited ',' TEST@EXAMPLE.COM ',' 123 ',$2,$3)).member_since::text AS date",[member,city,date]);
+it('staff edits a confirmed date and normalized contact fields without any membership writes',async()=>{await db.exec(`SET test.actor='${staff}';SET ROLE authenticated`);expect((await save()).rows[0]).toEqual({date:'2020-01-01'});expect((await db.query('SELECT display_name,email,phone FROM profiles')).rows[0]).toEqual({display_name:'Edited',email:'test@example.com',phone:'123'});});
+it('clears the manual date to return to derived history',async()=>{await save();expect((await save(null)).rows[0]).toEqual({date:null});});
+it('ordinary members cannot edit a staff-confirmed date through raw profile updates',async()=>{await db.exec(`SET test.actor='${member}';SET ROLE authenticated`);await expect(db.exec(`UPDATE profiles SET member_since='2020-01-01'`)).rejects.toThrow('Only authorized staff');});
+it('ordinary members cannot call the staff profile editor',async()=>{await db.exec(`SET test.actor='${member}';SET ROLE authenticated`);await expect(save()).rejects.toThrow('outside your permitted');});
+it('out-of-city staff cannot edit the profile',async()=>{await db.exec(`UPDATE profiles SET preferred_city='Chennai';SET test.actor='${staff}';SET ROLE authenticated`);await expect(save()).rejects.toThrow('outside your permitted');});
+it('staff cannot move a profile outside their permitted city',async()=>{await db.exec(`SET test.actor='${staff}';SET ROLE authenticated`);await expect(save(null,'Chennai')).rejects.toThrow('permitted locations');});
+it('future dates are rejected atomically',async()=>{await expect(save('2099-01-01')).rejects.toThrow('future');expect((await db.query('SELECT display_name FROM profiles')).rows[0]).toEqual({display_name:'Original'});});
+it('missing member cannot report a successful edit',async()=>{await db.exec('TRUNCATE profiles');await expect(save()).rejects.toThrow('outside your permitted');});
+it('members cannot set the joining date on a new profile',async()=>{await db.exec(`SET test.actor='${member}';SET ROLE authenticated`);await expect(db.exec(`INSERT INTO profiles(id,member_since) VALUES('${staff}','2020-01-01')`)).rejects.toThrow('Only authorized staff');});
+it('anonymous callers have no staff editor permission',async()=>{await db.exec('SET ROLE anon');await expect(save()).rejects.toThrow('permission denied');});
