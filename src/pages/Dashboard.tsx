@@ -1,30 +1,25 @@
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAdmin } from "@/hooks/useAdmin";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { TrendingUp, Trophy, Gift, Target, Clock, ArrowRight, HelpCircle, Package, Loader2, Timer, CreditCard, GraduationCap } from "lucide-react";
+import { TrendingUp, Trophy, Gift, Target, Clock, ArrowRight, HelpCircle, Loader2, CalendarDays, Wallet, GraduationCap } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useUserPoints } from "@/hooks/usePoints";
-import { useUserHoursBalance, useUserProfile } from "@/hooks/useBookings";
-import { useHourPackages } from "@/hooks/usePricing";
+import { useUserHoursBalance, useUserProfile, useMyBookings } from "@/hooks/useBookings";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePageVisibility } from "@/hooks/usePageVisibility";
-import { waitForPaymentFinalization } from "@/hooks/usePaymentFinalization";
-import { PAYMENT_CANCELLED, payForOrder, type CheckoutOrder } from "@/lib/online-checkout";
 import { EmailPreferencesCard } from "@/components/EmailPreferencesCard";
 import { supabase } from "@/integrations/supabase/client";
-import { useToast } from "@/hooks/use-toast";
-import { useQueryClient } from "@tanstack/react-query";
-import { CouponInput } from "@/components/shop/CouponInput";
-import { ValidateCouponResult, calculateDiscount, useRedeemCoupon } from "@/hooks/useCoupons";
-import { BookingTerms } from "@/components/BookingTerms";
 import { shouldShowRewardPoints } from "@/lib/rewards-visibility";
+import { useAdvanceBalance } from "@/hooks/useAdvanceAccount";
+import { useDefaultCurrency } from "@/hooks/useCurrency";
+import { bookingTimeDisplay } from "@/lib/booking-time";
+import { hasUsableBalance, nextMemberBookings } from "@/lib/member-dashboard";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -36,18 +31,13 @@ export default function Dashboard() {
       navigate("/admin", { replace: true });
     }
   }, [adminLoading, hasAdminAccess, navigate]);
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const { data: currentPoints = 0 } = useUserPoints();
-  const { data: balance } = useUserHoursBalance();
-  const { data: hourPackages, isLoading: loadingPackages } = useHourPackages();
+  const { data: currentPoints = 0, isLoading: loadingPoints, isError: pointsError } = useUserPoints();
+  const { data: balance, isLoading: loadingHours, isError: hoursError } = useUserHoursBalance();
   const { data: profile } = useUserProfile();
-  const [buyingPkgId, setBuyingPkgId] = useState<string | null>(null);
-  const redeemCoupon = useRedeemCoupon();
-  const [appliedCoupon, setAppliedCoupon] = useState<ValidateCouponResult | null>(null);
-  const [couponDiscount, setCouponDiscount] = useState(0);
-  const [couponPkgId, setCouponPkgId] = useState<string | null>(null);
-  const [pkgTermsAccepted, setPkgTermsAccepted] = useState(false);
+  const { data: cashBalance, isLoading: loadingCash, isError: cashError } = useAdvanceBalance(user?.id);
+  const currency = useDefaultCurrency();
+  const { data: bookings = [], isLoading: loadingBookings, error: bookingsError, refetch: refetchBookings } = useMyBookings();
+  const upcomingBookings = nextMemberBookings(bookings);
   const { data: visibility } = usePageVisibility();
   const userCity = profile?.preferred_city;
   const { data: coachingHoursPerSession } = useQuery({
@@ -66,7 +56,6 @@ export default function Dashboard() {
     enabled: !!userCity,
   });
   const displayName = user?.user_metadata?.full_name || user?.user_metadata?.name || "Golfer";
-  const activePackages = (hourPackages ?? []).filter((p: any) => p.is_active && p.price > 0);
 
   // Fetch recent completed bookings with points earned
   const { data: recentVisits = [], isLoading: loadingVisits } = useQuery({
@@ -108,79 +97,18 @@ export default function Dashboard() {
     enabled: !!user,
   });
 
-  const handleBuyHours = async (pkg: any) => {
-    if (!user) return;
-    const city = profile?.preferred_city;
-    if (!city) {
-      toast({ title: "Set your city first", description: "Please set your preferred city in your profile before purchasing.", variant: "destructive" });
-      return;
-    }
-    setBuyingPkgId(pkg.id);
-    const pkgDiscount = appliedCoupon ? calculateDiscount(appliedCoupon, pkg.price) : 0;
-    try {
-      // 1. Create the payment order. The server prices the package and records
-      // the pending purchase that the payment alert finalizes.
-      const orderRes = await supabase.functions.invoke("create-razorpay-order", {
-        body: {
-          purpose: "hour_package",
-          package_id: pkg.id,
-          coupon_code: pkgDiscount > 0 ? appliedCoupon?.code || undefined : undefined,
-        },
-      });
-      if (orderRes.error || orderRes.data?.error) throw new Error(orderRes.data?.error || orderRes.error?.message || "Failed to create order");
-      const checkoutOrder = orderRes.data as CheckoutOrder;
-
-      // 2. Open the payment window (Razorpay or Cashfree, whichever the city uses).
-      setBuyingPkgId(null);
-      await payForOrder(checkoutOrder, {
-        description: `${pkg.hours}h Hour Package - ${pkg.label}`,
-        notes: { type: "hour_package", user_id: user.id, hours: String(pkg.hours), city },
-      });
-
-      // 3. The server (authoritative) finalizes via the pending purchase →
-      // complete_hour_purchase. The browser just waits.
-      try {
-        const result = await waitForPaymentFinalization("pending_purchases", checkoutOrder.order_id);
-        if (result.status === "failed") throw new Error(result.error_message || "Purchase failed");
-        queryClient.invalidateQueries({ queryKey: ["user_hours_balance"] });
-        queryClient.invalidateQueries({ queryKey: ["member_hours"] });
-      } catch (err) {
-        console.error("Finalization wait failed, cron will reconcile:", err);
-        // Payment succeeded; the payment alert or cron will finish it.
-      }
-
-      // Redeem coupon if applied
-      if (pkgDiscount > 0 && appliedCoupon?.coupon_id) {
-        try {
-          await redeemCoupon.mutateAsync({
-            coupon_id: appliedCoupon.coupon_id,
-            discount_applied: pkgDiscount,
-          });
-        } catch {
-          // Non-blocking
-        }
-        setAppliedCoupon(null);
-        setCouponDiscount(0);
-        setCouponPkgId(null);
-      }
-
-      toast({ title: "Hours Purchased!", description: `${pkg.hours} hours have been added to your balance.` });
-    } catch (err: any) {
-      if (err.message !== PAYMENT_CANCELLED) {
-        toast({ title: "Purchase Failed", description: err.message, variant: "destructive" });
-      }
-    } finally {
-      setBuyingPkgId(null);
-    }
-  };
-
   const allStats = [
     { key: "dashboard_handicap_visible", label: "Current Handicap", value: "12.4", change: "-0.8", icon: Target, positive: true, tooltip: "" },
     { key: "dashboard_hours_balance_visible", label: "Hours Balance", value: `${balance?.remaining ?? 0}`, change: "", icon: Clock, positive: true, tooltip: "Used to book practice sessions. 1 hour = 1 booking slot." },
     { key: "dashboard_leaderboard_rank_visible", label: "Leaderboard Rank", value: "#12", change: "+3", icon: Trophy, positive: true, tooltip: "" },
     { key: "dashboard_reward_points_visible", label: "Reward Points", value: currentPoints.toLocaleString(), change: "", icon: Gift, positive: true, tooltip: "Earned through activity. Redeem for perks in the Rewards section." },
   ];
-  const showRewardPoints = shouldShowRewardPoints(visibility);
+  const showRewardPoints = shouldShowRewardPoints(visibility) && hasUsableBalance(currentPoints);
+  const showHours = hasUsableBalance(balance?.remaining);
+  const showCash = hasUsableBalance(cashBalance);
+  const walletCount = Number(showHours) + Number(showCash) + Number(showRewardPoints);
+  const loadingWallet = loadingHours || loadingCash || (shouldShowRewardPoints(visibility) && loadingPoints);
+  const walletError = hoursError || cashError || (shouldShowRewardPoints(visibility) && pointsError);
   const stats = allStats.filter((s) => s.key === "dashboard_reward_points_visible" ? showRewardPoints : visibility?.[s.key] !== false);
   const showRecentVisits = visibility?.dashboard_recent_visits_visible !== false;
   const showUpcomingEvents = visibility?.page_events_visible === true;
@@ -192,40 +120,118 @@ export default function Dashboard() {
       <main className="flex-1 py-8">
         <div className="container mx-auto px-4">
           {/* Welcome Header */}
-          <div className="mb-8">
+          <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
             <h1 className="font-display text-3xl font-bold text-foreground">
               Welcome back, <span className="text-primary">{displayName}</span>
             </h1>
             <p className="mt-1 text-muted-foreground">
-              Here's an overview of your golf journey
+              Your next session starts here.
             </p>
+            </div>
+            <Button asChild className="shrink-0 self-start sm:self-center">
+              <Link to="/bookings"><CalendarDays className="mr-2 h-4 w-4" />Book a bay</Link>
+            </Button>
           </div>
 
           {/* Quick Actions */}
+          {(visibility?.page_shop_visible === true || visibility?.page_events_visible === true) && (
           <div className="mb-8 flex flex-wrap gap-2 sm:gap-3">
-            <Link to="/bookings">
-              <Button variant="default">
-                <Timer className="mr-2 h-4 w-4" />
-                Book w/ Hours
-              </Button>
-            </Link>
-            <Link to="/book">
-              <Button variant="outline">
-                <CreditCard className="mr-2 h-4 w-4" />
-                Pay-Per-Use
-              </Button>
-            </Link>
-            {visibility?.page_shop_visible !== false && (
+            {visibility?.page_shop_visible === true && (
               <Link to="/shop">
                 <Button variant="outline">Order Beverages</Button>
               </Link>
             )}
-            {visibility?.page_events_visible !== false && (
+            {visibility?.page_events_visible === true && (
               <Link to="/events">
                 <Button variant="outline">View Events</Button>
               </Link>
             )}
           </div>
+          )}
+
+          {/* Your Wallet */}
+          <Card className="mb-8 shadow-md rounded-xl">
+            <CardHeader>
+              <CardTitle className="font-display text-xl">Your Wallet</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {loadingWallet && <p role="status" className="mb-3 text-sm text-muted-foreground">Loading wallet balances…</p>}
+              {walletError && <p role="alert" className="mb-3 text-sm text-muted-foreground">Some wallet balances could not be loaded. Please refresh to try again.</p>}
+              {!loadingWallet && !walletError && walletCount === 0 && <p className="text-sm text-muted-foreground">No wallet balance yet</p>}
+              <div className={walletCount === 3 ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : walletCount === 2 ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
+                {showHours && (
+                 <div className="flex items-start gap-4 rounded-lg p-4 bg-muted/30">
+                  <div className="rounded-xl bg-primary/10 p-3">
+                    <Clock className="h-5 w-5 text-primary" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-foreground">Bay Hours</p>
+                    <p className="font-display text-3xl font-bold text-primary">{balance?.remaining ?? 0}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Used to book practice sessions. 1 hour = 1 booking slot.</p>
+                    {coachingHoursPerSession != null && (
+                      <p className="mt-0.5 text-xs text-muted-foreground flex items-center gap-1">
+                        <GraduationCap className="h-3 w-3" />
+                        Coaching consumes {coachingHoursPerSession}h per session
+                      </p>
+                    )}
+                  </div>
+                </div>
+                )}
+                {showCash && (
+                  <div className="flex items-start gap-4 rounded-lg p-4 bg-muted/30">
+                    <div className="rounded-xl bg-primary/10 p-3"><Wallet className="h-5 w-5 text-primary" /></div>
+                    <div>
+                      <p className="font-medium text-foreground">Cash Balance</p>
+                      <p className="font-display text-3xl font-bold text-primary break-words">{currency.format(cashBalance)}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Available credit in your account.</p>
+                    </div>
+                  </div>
+                )}
+                {showRewardPoints && (
+                  <div className="flex items-start gap-4 rounded-lg p-4 bg-muted/30">
+                    <div className="rounded-xl bg-accent/10 p-3">
+                      <Gift className="h-5 w-5 text-accent" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-foreground">Reward Points</p>
+                      <p className="font-display text-3xl font-bold text-member-gold">{currentPoints.toLocaleString()}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Earned through activity. Redeem for perks in the Rewards section.</p>
+                      <Link to="/rewards">
+                        <Button variant="link" size="sm" className="mt-1 h-auto p-0 text-xs">View rewards <ArrowRight className="ml-1 h-3 w-3" /></Button>
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="mb-8 shadow-md rounded-xl">
+            <CardHeader className="flex flex-row items-center justify-between gap-3">
+              <CardTitle className="font-display text-xl">Your Upcoming Bookings</CardTitle>
+              <Button asChild variant="ghost" size="sm" className="shrink-0"><Link to="/my-bookings">View all <ArrowRight className="ml-1 h-4 w-4" /></Link></Button>
+            </CardHeader>
+            <CardContent>
+              {loadingBookings ? <p role="status" className="py-4 text-sm text-muted-foreground">Loading upcoming bookings…</p> : bookingsError ? (
+                <div role="alert" className="space-y-2"><p className="text-sm text-muted-foreground">Could not load your upcoming bookings.</p><Button variant="outline" size="sm" onClick={() => refetchBookings()}>Try again</Button></div>
+              ) : upcomingBookings.length === 0 ? <p className="py-4 text-sm text-muted-foreground">No upcoming bookings</p> : (
+                <div className="divide-y divide-border">
+                  {upcomingBookings.map((booking) => {
+                    const display = bookingTimeDisplay(booking.start_time, booking.end_time, booking.timezone);
+                    return <div key={booking.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="font-medium text-foreground">{display.mobileDate} · {display.timeRange}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">{[booking.city, booking.bay_name || "Bay"].filter(Boolean).join(" · ")}</p>
+                        <p className="mt-1 text-xs text-muted-foreground break-words">{display.timezoneLabel}</p>
+                      </div>
+                      <span className="self-start rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary capitalize sm:self-center">{booking.session_type || "Practice"}</span>
+                    </div>;
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Stats Grid */}
           <TooltipProvider>
@@ -267,51 +273,6 @@ export default function Dashboard() {
             </div>
           </TooltipProvider>
 
-          {/* Your Wallet */}
-          <Card className="mb-8 shadow-md rounded-xl">
-            <CardHeader>
-              <CardTitle className="font-display text-xl">Your Wallet</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className={showRewardPoints ? "grid gap-4 sm:grid-cols-2" : "grid gap-4"}>
-                 <div className="flex items-start gap-4 rounded-lg p-4 bg-muted/30">
-                  <div className="rounded-xl bg-primary/10 p-3">
-                    <Clock className="h-5 w-5 text-primary" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-foreground">Bay Hours</p>
-                    <p className="font-display text-3xl font-bold text-primary">{balance?.remaining ?? 0}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Used to book practice sessions. 1 hour = 1 booking slot.</p>
-                    {coachingHoursPerSession != null && (
-                      <p className="mt-0.5 text-xs text-muted-foreground flex items-center gap-1">
-                        <GraduationCap className="h-3 w-3" />
-                        Coaching consumes {coachingHoursPerSession}h per session
-                      </p>
-                    )}
-                    <Link to="/bookings">
-                      <Button variant="link" size="sm" className="mt-1 h-auto p-0 text-xs">Book a bay <ArrowRight className="ml-1 h-3 w-3" /></Button>
-                    </Link>
-                  </div>
-                </div>
-                {showRewardPoints && (
-                  <div className="flex items-start gap-4 rounded-lg p-4 bg-muted/30">
-                    <div className="rounded-xl bg-accent/10 p-3">
-                      <Gift className="h-5 w-5 text-accent" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-foreground">Reward Points</p>
-                      <p className="font-display text-3xl font-bold text-member-gold">{currentPoints.toLocaleString()}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Earned through activity. Redeem for perks in the Rewards section.</p>
-                      <Link to="/rewards">
-                        <Button variant="link" size="sm" className="mt-1 h-auto p-0 text-xs">View rewards <ArrowRight className="ml-1 h-3 w-3" /></Button>
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
           {/* Content Grid */}
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Recent Visits */}
@@ -332,9 +293,6 @@ export default function Dashboard() {
                     <div className="rounded-lg border border-dashed border-border p-6 text-center">
                       <Clock className="mx-auto h-8 w-8 text-muted-foreground/40" />
                       <p className="mt-2 text-sm text-muted-foreground">No visits yet</p>
-                      <Link to="/bookings">
-                        <Button variant="link" size="sm" className="mt-1 text-xs">Book your first session <ArrowRight className="ml-1 h-3 w-3" /></Button>
-                      </Link>
                     </div>
                   ) : (
                     <div className="space-y-4">
@@ -378,76 +336,6 @@ export default function Dashboard() {
               </Card>
             )}
           </div>
-
-          {/* Buy Hours */}
-          {activePackages.length > 0 && (
-            <Card className="mt-6 shadow-md rounded-xl">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="font-display text-xl flex items-center gap-2">
-                  <Package className="h-5 w-5 text-primary" />
-                  Buy Hours
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {activePackages.map((pkg: any) => {
-                    const pkgDiscount = appliedCoupon ? calculateDiscount(appliedCoupon, pkg.price) : 0;
-                    const pkgFinal = Math.max(0, pkg.price - pkgDiscount);
-                    return (
-                      <div
-                        key={pkg.id}
-                        className="relative rounded-xl p-5 transition-all hover:shadow-lg bg-card shadow-sm"
-                      >
-                        {pkg.hours === 25 && (
-                          <Badge className="absolute -top-2.5 right-3 bg-golf-gold/20 text-admin-gold-dark hover:bg-golf-gold/20 text-xs">
-                            Birdie Member
-                          </Badge>
-                        )}
-                        <p className="font-display text-3xl font-bold text-foreground">{pkg.hours}h</p>
-                        <p className="text-sm text-muted-foreground mt-1">{pkg.label}</p>
-                        {pkgDiscount > 0 ? (
-                          <div className="mt-3">
-                            <p className="text-sm text-muted-foreground line-through">₹{pkg.price.toLocaleString()}</p>
-                            <p className="font-display text-xl font-bold text-primary">₹{pkgFinal.toLocaleString()}</p>
-                          </div>
-                        ) : (
-                          <p className="font-display text-xl font-bold text-primary mt-3">₹{pkg.price.toLocaleString()}</p>
-                        )}
-                        <Button
-                          className="w-full mt-4"
-                          variant={pkg.hours === 25 ? "default" : "outline"}
-                          onClick={() => handleBuyHours(pkg)}
-                          disabled={buyingPkgId === pkg.id || !pkgTermsAccepted}
-                        >
-                          {buyingPkgId === pkg.id ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Processing...</> : "Buy Now"}
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </div>
-                <CouponInput
-                  orderTotal={activePackages[0]?.price ?? 0}
-                  appliedCoupon={appliedCoupon}
-                  onApply={(result, discount) => {
-                    setAppliedCoupon(result);
-                    setCouponDiscount(discount);
-                    setCouponPkgId(null);
-                  }}
-                  onRemove={() => {
-                    setAppliedCoupon(null);
-                    setCouponDiscount(0);
-                    setCouponPkgId(null);
-                  }}
-                />
-                <BookingTerms
-                  slug="package-terms"
-                  accepted={pkgTermsAccepted}
-                  onAcceptedChange={setPkgTermsAccepted}
-                />
-              </CardContent>
-            </Card>
-          )}
-
 
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
             <Card className="shadow-md rounded-xl">

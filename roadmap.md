@@ -1,5 +1,11 @@
 # Roadmap
 
+## Member dashboard wallet and upcoming bookings (22 December)
+- [x] Add positive cash/hours/enabled-points wallet cards and one prominent Book a bay action
+- [x] Replace dashboard Buy Hours with the next five confirmed primary bookings using existing centre-time display
+- [x] 19 focused tests passed; live member dashboard plus sample positive/zero cash and next-five bookings checked at desktop/375px without writes or browser errors; preview build OK
+- [ ] Updated dashboard needs publishing
+
 ## Rewards visibility and Program Active control (22 December)
 - [x] Apply the existing Reward Points and EDGE Rewards visibility settings to dashboard wallet/visit points, profile, staff header, Member360 and the Rewards page
 - [x] Replace Program Active true/false text editing with an On/Off switch; preserve stored values, points and balances
