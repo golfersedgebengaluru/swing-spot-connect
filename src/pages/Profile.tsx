@@ -1,3 +1,4 @@
+import { useMemberCategories } from "@/hooks/useMemberCategories";
 import { useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -22,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 
 
 export default function Profile() {
+  const { data: memberCategories } = useMemberCategories();
   const { user, loading: authLoading } = useAuth();
   const { data: profile, isLoading: profileLoading, isError } = useUserProfile();
   const { data: balance } = useUserHoursBalance();
@@ -191,7 +193,7 @@ export default function Profile() {
                     <div>
                       <Label className="text-muted-foreground text-xs uppercase tracking-wide">Membership</Label>
                       <p className="font-medium text-foreground mt-1 capitalize">
-                        {({ member: "Member", registered: "Registered", "non-registered": "Guest", birdie: "Birdie Member", coaching: "Coaching Member" } as Record<string, string>)[profile?.user_type || "registered"] || profile?.user_type || "Registered"}
+                        {memberCategories?.find(c => c.key === (profile?.user_type || "registered"))?.name || profile?.user_type || "Registered"}
                       </p>
                       {(profile as any)?.extended_hours_access && (
                         <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary">

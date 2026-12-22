@@ -1,3 +1,4 @@
+import { useMemberCategories } from "@/hooks/useMemberCategories";
 import { useState, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ interface ProductFormProps {
 }
 
 export function ProductForm({ product, onSave, onCancel }: ProductFormProps) {
+  const { data: memberCategories } = useMemberCategories();
   const { data: categories } = useProductCategories();
   const { data: units } = useUnitsOfMeasure();
   const { data: cities } = useCities();
@@ -59,6 +61,7 @@ export function ProductForm({ product, onSave, onCancel }: ProductFormProps) {
     bookable: product?.bookable ?? false,
     membership_validity_months: product?.membership_validity_months ?? "",
     membership_hours: product?.membership_hours ?? "",
+    member_category_key: product?.member_category_key ?? "",
     city: product?.city ?? (isSiteAdmin && assignedCities.length === 1 ? assignedCities[0] : ""),
     corporate_account_id: product?.corporate_account_id ?? null,
     vendor_id: product?.vendor_id ?? null,
@@ -175,6 +178,7 @@ export function ProductForm({ product, onSave, onCancel }: ProductFormProps) {
       bookable: !isProduct ? form.bookable : false,
       // A validity period makes this service a membership: its revenue is spread over the term.
       membership_validity_months: !isProduct ? (Math.round(Number(form.membership_validity_months)) || null) : null,
+      member_category_key: !isProduct ? (form.member_category_key || null) : null,
       membership_hours: !isProduct && Number(form.membership_validity_months) ? (Number(form.membership_hours) || 0) : null,
       city: cityValue,
       corporate_account_id: form.corporate_account_id || null,
@@ -434,6 +438,8 @@ export function ProductForm({ product, onSave, onCancel }: ProductFormProps) {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
+              <Label>Member category</Label>
+              <Select value={form.member_category_key || "none"} onValueChange={v=>setForm({...form,member_category_key:v === "none" ? "" : v})}><SelectTrigger aria-label="Membership plan category"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No category</SelectItem>{memberCategories?.filter(c=>c.active || c.key===form.member_category_key).map(c=><SelectItem key={c.key} value={c.key}>{c.name}{!c.active?" (inactive)":""}</SelectItem>)}</SelectContent></Select>
               <Label>Membership valid for (months)</Label>
               <Input type="number" min={1} max={60} value={form.membership_validity_months || ""}
                 onChange={(e) => setForm({ ...form, membership_validity_months: e.target.value })}

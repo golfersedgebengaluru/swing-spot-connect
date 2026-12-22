@@ -1,3 +1,4 @@
+import { EditBookingDateDialog, type EditableBooking } from "./EditBookingDateDialog";
 import { useState, useMemo, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,7 @@ export function AdminBookingLogsTab() {
   const approveBooking = useApproveBooking();
   const rejectBooking = useRejectBooking();
   const adminCancelBooking = useAdminCancelBooking();
+  const [editBooking,setEditBooking] = useState<EditableBooking|null>(null);
   const { toast } = useToast();
   const { selectedCity: globalCity } = useAdminCity();
   const { data: activeFY } = useActiveFinancialYear();
@@ -462,6 +464,7 @@ export function AdminBookingLogsTab() {
                         🚫 Cancel
                       </Badge>
                     )}
+                    {["confirmed","pending"].includes(b.status) && !b.parent_booking_id && <Button size="sm" variant="outline" onClick={()=>setEditBooking(b)}>Edit date / time</Button>}
                     {b.status === "confirmed" && !b.parent_booking_id && (
                       <Badge
                         onClick={() => { setParticipantOf(b); setManualBookingOpen(true); }}
@@ -507,6 +510,7 @@ export function AdminBookingLogsTab() {
       </TabsContent>
     </Tabs>
 
+    {editBooking && <EditBookingDateDialog booking={editBooking} onClose={()=>setEditBooking(null)} />}
     <CancellationDispositionDialog
       booking={cancelTarget}
       onOpenChange={(open) => { if (!open) setCancelTarget(null); }}

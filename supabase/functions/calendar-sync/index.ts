@@ -1,3 +1,4 @@
+import { z } from "npm:zod@3.25.76";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isServiceRoleToken } from "../_shared/trusted-caller.ts";
 import { customerOpeningHoursError } from "../_shared/opening-hours.ts";
@@ -170,6 +171,11 @@ async function updateEvent(
   const data = await res.json();
   if (!res.ok) throw new Error(`Calendar update error: ${JSON.stringify(data)}`);
   return data;
+}
+
+async function patchEventTimes(token: string, calendar: string, event: string, start: string, end: string, timezone: string) {
+  const response = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar)}/events/${encodeURIComponent(event)}`, { method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ start: { dateTime: start, timeZone: timezone }, end: { dateTime: end, timeZone: timezone } }) });
+  if (!response.ok) throw new Error("Google Calendar update failed");
 }
 
 /** Read and patch only headcount metadata, never the event's time or billing. */
@@ -1772,6 +1778,56 @@ Deno.serve(async (req) => {
     }
 
 
+    // Corrections commit independently of the optional Google mirror.
+    if (action === "correct_booking_date") {
+      const reply = (data: object) => new Response(JSON.stringify(data), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      const parsed = z.object({ booking_id: z.string().uuid(), start_time: z.string().datetime({ offset: true }), expected_start: z.string().datetime({ offset: true }), expected_end: z.string().datetime({ offset: true }), reason: z.string().trim().min(1).max(500) }).safeParse(params);
+      if (!parsed.success) return reply({ error: "Check the booking, date, time and correction reason" });
+      const authorization = req.headers.get("Authorization");
+      if (!authorization?.startsWith("Bearer ")) return reply({ error: "Sign in as staff to correct a booking" });
+      const caller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authorization } } });
+      const { data: { user }, error: authError } = await caller.auth.getUser();
+      if (authError || !user) return reply({ error: "Sign in as staff to correct a booking" });
+      const input = parsed.data;
+      const admin = createAdminClient();
+      const { data: booking, error: lookupError } = await admin.from("bookings").select("*").eq("id", input.booking_id).maybeSingle();
+      const { data: staff } = await caller.rpc("is_admin_or_site_admin", { _user_id: user.id });
+      if (!staff) return reply({ error: "Staff access required" });
+      if (lookupError || !booking) return reply({ error: "Booking not found" });
+      const { data: allowed } = await caller.rpc("has_city_access", { _user_id: user.id, _city: booking.city });
+      if (!allowed) return reply({ error: "This booking is outside your assigned location" });
+      const mode = await cityBookingMode(admin, booking.city);
+      const calendar = await resolveCalendarEmail(admin, { bay_id: booking.bay_id, city: booking.city });
+      const key = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_KEY");
+      let token: string | null = null;
+      const newEnd = new Date(new Date(input.start_time).getTime() + new Date(booking.end_time).getTime() - new Date(booking.start_time).getTime()).toISOString();
+      if (mode.source === "google") {
+        try {
+          if (!key || !calendar) throw new Error("Calendar unavailable");
+          token = await getAccessToken(JSON.parse(key));
+          const events = await listEvents(token, calendar, input.start_time, newEnd);
+          if (events.some((e: { id: string; status?: string; start: { dateTime?: string; date?: string }; end: { dateTime?: string; date?: string } }) => e.id !== booking.calendar_event_id && e.status !== "cancelled" && new Date(e.start.dateTime || e.start.date!).getTime() < new Date(newEnd).getTime() && new Date(e.end.dateTime || e.end.date!).getTime() > new Date(input.start_time).getTime())) return reply({ error: "Google Calendar has another booking or block at this time" });
+        } catch { return reply({ error: "Could not check Google Calendar availability. No dates were changed; please retry." }); }
+      }
+      const { data: result, error } = await admin.rpc("correct_booking_date", { p_actor: user.id, p_booking: input.booking_id, p_start: input.start_time, p_expected_start: input.expected_start, p_expected_end: input.expected_end, p_reason: input.reason });
+      if (error) return reply({ error: error.message });
+      let calendarWarning: string | undefined;
+      try {
+        if (!key || !calendar) throw new Error("Calendar unavailable");
+        token ||= await getAccessToken(JSON.parse(key));
+        if (booking.calendar_event_id) {
+          await patchEventTimes(token, calendar, booking.calendar_event_id, input.start_time, newEnd, mode.timezone);
+        } else {
+          const bay = await loadBay(admin, booking.bay_id);
+          const who = await resolveProfileDisplayName(admin, booking.user_id, "Booking");
+          const event = await createEvent(token, calendar, `${bay?.name || booking.city} - ${who}`, input.start_time, newEnd, mode.timezone);
+          const { error: saveError } = await admin.from("bookings").update({ calendar_event_id: event.id }).eq("id", booking.id);
+          if (saveError) throw saveError;
+        }
+      } catch { calendarWarning = "Date corrected in the app. Google Calendar could not be updated; use Retry calendar update."; }
+      return reply({ ...result, calendar_warning: calendarWarning });
+    }
+
     // All other actions require authentication
     const serviceAccountKeyStr = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_KEY");
     if (!serviceAccountKeyStr) throw new Error("GOOGLE_SERVICE_ACCOUNT_KEY not configured");
@@ -1910,6 +1966,12 @@ Deno.serve(async (req) => {
       if (!allowed) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       if (booking.calendar_event_id || booking.parent_booking_id) {
         try {
+          if (booking.calendar_event_id && !booking.parent_booking_id) {
+            const calendar = await resolveCalendarEmail(adminClient, { bay_id: booking.bay_id, city: booking.city });
+            if (!calendar) throw new Error("Calendar unavailable");
+            const mode = await cityBookingMode(adminClient, booking.city);
+            await patchEventTimes(accessToken, calendar, booking.calendar_event_id, booking.start_time, booking.end_time, mode.timezone);
+          }
           const result = await refreshBookingHeadcount(adminClient, accessToken, booking.id);
           return new Response(JSON.stringify({ status: "synced", ...result }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
         } catch (error) {

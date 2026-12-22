@@ -58,7 +58,7 @@ export function csvCell(value: unknown): string {
   const safe = /^[\s\u0000-\u001f]*[=+@-]/.test(text) ? `'${text}` : text;
   return `"${safe.replace(/"/g, '""')}"`;
 }
-export function customerReportCsv(rows: CustomerRow[]): string {
+export function customerReportCsv(rows: CustomerRow[], categoryNames: ReadonlyMap<string, string> = new Map()): string {
   const columns = ["Profile ID", "Name", "Email", "Phone", "Customer status", "Membership type", "Preferred City", "Visited Locations (all activity)", "Last Visit", "Next Booking", "Visits", "Corporate Visits", "Personal Net Spend (excluding GST)", "Remaining Hours (account-wide, current)", "Points (account-wide, current)", "Booking Channel", "Entries excluded: missing tax"];
-  return "\uFEFF" + [columns, ...rows.map(r => [r.id, r.display_name, r.email, r.phone, r.customer_status, r.user_type, r.preferred_city, r.visited_cities.join("; "), r.last_visit, r.next_booking, r.visit_count, r.corporate_visits, formatCustomerSpend(r.period_spend), r.member_hours_id ? r.hours_remaining : "", r.points, r.booking_channel, r.period_missing_tax ?? 0])].map(row => row.map(csvCell).join(",")).join("\r\n");
+  return "\uFEFF" + [columns, ...rows.map(r => [r.id, r.display_name, r.email, r.phone, r.customer_status, categoryNames.get(r.user_type ?? "registered") ?? r.user_type, r.preferred_city, r.visited_cities.join("; "), r.last_visit, r.next_booking, r.visit_count, r.corporate_visits, formatCustomerSpend(r.period_spend), r.member_hours_id ? r.hours_remaining : "", r.points, r.booking_channel, r.period_missing_tax ?? 0])].map(row => row.map(csvCell).join(",")).join("\r\n");
 }

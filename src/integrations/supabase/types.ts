@@ -721,6 +721,54 @@ export type Database = {
           },
         ]
       }
+      booking_date_changes: {
+        Row: {
+          booking_id: string
+          changed_by: string
+          city: string
+          created_at: string
+          id: string
+          new_end: string
+          new_start: string
+          old_end: string
+          old_start: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          changed_by: string
+          city: string
+          created_at?: string
+          id?: string
+          new_end: string
+          new_start: string
+          old_end: string
+          old_start: string
+          reason: string
+        }
+        Update: {
+          booking_id?: string
+          changed_by?: string
+          city?: string
+          created_at?: string
+          id?: string
+          new_end?: string
+          new_start?: string
+          old_end?: string
+          old_start?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_date_changes_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bookings: {
         Row: {
           bay_id: string | null
@@ -4688,6 +4736,28 @@ export type Database = {
         }
         Relationships: []
       }
+      member_categories: {
+        Row: {
+          active: boolean
+          created_at: string
+          key: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          key: string
+          name: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          key?: string
+          name?: string
+        }
+        Relationships: []
+      }
       member_hours: {
         Row: {
           created_at: string
@@ -5657,6 +5727,7 @@ export type Database = {
           in_stock: boolean | null
           item_type: string
           legacy_sku: string | null
+          member_category_key: string | null
           membership_hours: number | null
           membership_validity_months: number | null
           name: string
@@ -5691,6 +5762,7 @@ export type Database = {
           in_stock?: boolean | null
           item_type?: string
           legacy_sku?: string | null
+          member_category_key?: string | null
           membership_hours?: number | null
           membership_validity_months?: number | null
           name: string
@@ -5724,6 +5796,7 @@ export type Database = {
           in_stock?: boolean | null
           item_type?: string
           legacy_sku?: string | null
+          member_category_key?: string | null
           membership_hours?: number | null
           membership_validity_months?: number | null
           name?: string
@@ -5746,6 +5819,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "corporate_accounts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "products_member_category_key_fkey"
+            columns: ["member_category_key"]
+            isOneToOne: false
+            referencedRelation: "member_categories"
+            referencedColumns: ["key"]
           },
           {
             foreignKeyName: "products_vendor_id_fkey"
@@ -7167,6 +7247,7 @@ export type Database = {
           in_stock: boolean | null
           item_type: string | null
           legacy_sku: string | null
+          member_category_key: string | null
           membership_hours: number | null
           membership_validity_months: number | null
           name: string | null
@@ -7200,6 +7281,7 @@ export type Database = {
           in_stock?: boolean | null
           item_type?: string | null
           legacy_sku?: string | null
+          member_category_key?: string | null
           membership_hours?: number | null
           membership_validity_months?: number | null
           name?: string | null
@@ -7232,6 +7314,7 @@ export type Database = {
           in_stock?: boolean | null
           item_type?: string | null
           legacy_sku?: string | null
+          member_category_key?: string | null
           membership_hours?: number | null
           membership_validity_months?: number | null
           name?: string | null
@@ -7254,6 +7337,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "corporate_accounts"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "products_member_category_key_fkey"
+            columns: ["member_category_key"]
+            isOneToOne: false
+            referencedRelation: "member_categories"
+            referencedColumns: ["key"]
           },
           {
             foreignKeyName: "products_vendor_id_fkey"
@@ -7622,6 +7712,17 @@ export type Database = {
         Args: { _profile_id: string }
         Returns: boolean
       }
+      correct_booking_date: {
+        Args: {
+          p_actor: string
+          p_booking: string
+          p_expected_end: string
+          p_expected_start: string
+          p_reason: string
+          p_start: string
+        }
+        Returns: Json
+      }
       create_manual_invoice_atomic: {
         Args: {
           p_add_profile?: boolean
@@ -7870,6 +7971,7 @@ export type Database = {
         Returns: boolean
       }
       member_credit_summary: { Args: Record<PropertyKey, never>; Returns: Json }
+      member_document_access: { Args: { p_profile: string }; Returns: boolean }
       member_hours_key: { Args: { p_customer: string }; Returns: string }
       membership_end_date: {
         Args: { p_months: number; p_start: string }

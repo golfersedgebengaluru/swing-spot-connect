@@ -1,3 +1,4 @@
+import { useMemberCategories } from "@/hooks/useMemberCategories";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,14 +22,7 @@ const ROLE_META: Record<string, { label: string; color: "default" | "secondary" 
   user: { label: "User", color: "secondary", Icon: Users },
 };
 
-const USER_TYPE_LABELS: Record<string, string> = {
-  member: "Member",
-  registered: "Registered",
-  "non-registered": "Guest",
-  birdie: "Birdie Member",
-  coaching: "Coaching Member",
-  guest: "Pre-registered",
-};
+
 
 function getInitials(name?: string | null) {
   if (!name) return "?";
@@ -36,6 +30,7 @@ function getInitials(name?: string | null) {
 }
 
 export function ViewUserProfileDialog({ user, onClose, onEdit }: Props) {
+  const { data: memberCategories } = useMemberCategories();
   const authUserId: string | null = user?.user_id || null;
 
   const { data: roleInfo, isLoading: rolesLoading } = useQuery({
@@ -58,7 +53,7 @@ export function ViewUserProfileDialog({ user, onClose, onEdit }: Props) {
   const roles = roleInfo?.roles ?? [];
   const cities = roleInfo?.cities ?? [];
   const hasAuthAccount = !!authUserId;
-  const userTypeLabel = USER_TYPE_LABELS[user.user_type || "registered"] || user.user_type || "Registered";
+  const userTypeLabel = memberCategories?.find(c => c.key === (user.user_type || "registered"))?.name || user.user_type || "Registered";
   const hoursPurchased = user.hours_purchased ?? 0;
   const hoursUsed = user.hours_used ?? 0;
   const hoursRemaining = user.hours_remaining ?? hoursPurchased - hoursUsed;

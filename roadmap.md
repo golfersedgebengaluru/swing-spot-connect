@@ -1,5 +1,12 @@
 # Roadmap
 
+## Membership configuration, documents and booking corrections (22 December)
+- [x] Configurable categories and catalogue-backed plans, including existing-service editing; invoice start/end dates retained and Founder advance credit stays manual
+- [x] Private, staff/city-scoped Member360 document upload, view and download; members read only their own category label
+- [x] Staff date/time correction with conflicts, old-date checks, audit, linked session moves and Google update/retry; preserve duration and financial history; calendar-sync deployed
+- [x] 1,503 full-suite tests passed, then 36 final regressions passed; schema/private bucket/server-only correction verified; desktop/375px simulated category editing, file view/download and UTC date correction verified; build OK
+- [ ] Real staff saves and Google correction end-to-end await an authorized staff session: available account shows Access Denied. Founder product price/validity must be set by staff; no customer bookings or financial records changed. Updated frontend needs publishing
+
 ## League score precision (21 December)
 - [x] Apply at-most-one-decimal display to public screen, member/staff leaderboards, scorecards, totals, feed and season standings; preserve score/rank precision
 - [x] Read and updated generated recap/automatic-award labels; deployed league-service. No stored scores, completed rounds or saved awards rewritten

@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ProductForm } from "@/components/admin/ProductForm";
 
+vi.mock("@/hooks/useMemberCategories", () => ({ useMemberCategories: () => ({ data: [{ key: "founder", name: "Founder Member", active: true }] }) }));
+
 // Hook mocks — keep the form rendering deterministic and side-effect free.
 vi.mock("@/hooks/useProductCategories", () => ({
   useProductCategories: () => ({ data: [{ id: "1", name: "Other" }] }),
@@ -132,4 +134,11 @@ describe("ProductForm GST inclusivity invariant", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(onSave.mock.calls[0][0].vendor_id).toBe("v-1");
   });
+});
+
+it("keeps category, price and configurable duration on a membership product", async () => {
+ const onSave=vi.fn();render(<ProductForm product={{name:"Founder",item_type:"service",category:"Other",price:88500,gst_rate:0,member_category_key:"founder",membership_validity_months:6,membership_hours:0}} onSave={onSave} onCancel={()=>{}} />);
+ fireEvent.click(screen.getByRole("button",{name:/^Save$/}));
+ await waitFor(()=>expect(onSave).toHaveBeenCalled());
+ expect(onSave.mock.calls[0][0]).toMatchObject({member_category_key:"founder",membership_validity_months:6,membership_hours:0,price:88500});
 });

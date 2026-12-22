@@ -45,3 +45,7 @@
 - Account-completion checks are keyed to the signed-in identity, not refreshed User objects; clear completion on logout/account change and keep server-side eligibility checks authoritative, so browser focus cannot reopen completed prompts.
 
 - League numeric display uses one pure formatter shared by browser views and generated server recaps; never round stored scores or ranking inputs for presentation.
+
+- Reuse catalogue products and stable category keys for membership configuration; keep customer status separate and Founder credit manual.
+- Store Member360 documents privately by profile ID with staff/city access and temporary links, never public URLs.
+- Correct booking dates in a service-only city-locked transaction with old-date checks and audit; preserve duration/money/hours, move linked sessions and sync Google after commit.

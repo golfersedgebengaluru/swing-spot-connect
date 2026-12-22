@@ -1,3 +1,5 @@
+import { MemberDocumentsCard } from "@/components/admin/MemberDocumentsCard";
+import { useMemberCategories } from "@/hooks/useMemberCategories";
 import { useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -25,6 +27,7 @@ type Profile = {
   phone: string | null;
   preferred_city: string | null;
   points: number | null;
+  user_type: string | null;
   created_at: string;
 };
 
@@ -41,6 +44,7 @@ function dateLabel(value?: string | null) {
 }
 
 function Member360Content() {
+  const { data: memberCategories } = useMemberCategories();
   const [hoursHistoryOpen, setHoursHistoryOpen] = useState(false);
   const { id } = useParams();
   const { selectedCity } = useAdminCity();
@@ -50,7 +54,7 @@ function Member360Content() {
     queryKey: ["member360", "profile", id],
     enabled: Boolean(id),
     queryFn: async () => {
-      const { data, error } = await supabase.from("profiles").select("id, user_id, display_name, email, phone, preferred_city, points, created_at").eq("id", id ?? "").maybeSingle();
+      const { data, error } = await supabase.from("profiles").select("id, user_id, display_name, email, phone, preferred_city, points, created_at, user_type").eq("id", id ?? "").maybeSingle();
       if (error) throw error;
       return data as Profile | null;
     },
@@ -183,11 +187,12 @@ function Member360Content() {
         {id && <CustomerSummary profileId={id} city={selectedCity} />}
         {signals.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Member signals">{signals.map((signal) => <Badge key={signal} variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">{signal}</Badge>)}</div>}
 
-        <Card><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><UserRound className="h-5 w-5" />Profile</CardTitle></CardHeader><CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"><Field label="Name" value={profile.display_name} /><Field label="Email" value={profile.email} /><Field label="Phone" value={profile.phone} /><Field label="City" value={profile.preferred_city} /><Field label="Member since" value={dateLabel(membershipQuery.data?.memberSince)} /></CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><UserRound className="h-5 w-5" />Profile</CardTitle></CardHeader><CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"><Field label="Name" value={profile.display_name} /><Field label="Member category" value={memberCategories?.find(c => c.key === profile.user_type)?.name ?? profile.user_type} /><Field label="Email" value={profile.email} /><Field label="Phone" value={profile.phone} /><Field label="City" value={profile.preferred_city} /><Field label="Member since" value={dateLabel(membershipQuery.data?.memberSince)} /></CardContent></Card>
 
         {membershipQuery.isLoading ? <SectionSkeleton /> : hours && <Card><CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Clock className="h-5 w-5" />Membership</CardTitle></CardHeader><CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-4"><Field label="Plan" value="Hours package" /><Field label="Status" value={remaining > 0 ? "Active" : "Depleted"} /><Field label="Purchased" value={`${hours.hours_purchased} hrs`} /><Field label="Used" value={`${hours.hours_used} hrs`} /><div><p className="text-xs text-muted-foreground">Remaining</p><HoursBalanceBadge remaining={remaining} className="mt-1" /></div></CardContent></Card>}
 
         <MembershipsCard keys={keys} />
+        <MemberDocumentsCard profileId={profile.id} />
 
         {bookingsQuery.isLoading ? <SectionSkeleton /> : <Card><CardHeader><CardTitle className="flex items-center justify-between gap-2 text-lg"><span className="flex items-center gap-2"><CalendarDays className="h-5 w-5" />Bookings</span><Link className="text-sm font-normal text-primary" to={`/admin?tab=bookinglogs&user=${profile.user_id ?? profile.id}`}>View history</Link></CardTitle></CardHeader><CardContent className="space-y-4"><div className="grid grid-cols-2 gap-4"><Field label="Last visit" value={dateLabel(customerSummary?.last_visit)} /><Field label="Next booking" value={dateLabel(customerSummary?.next_booking)} /></div>{bookings.length > 0 ? <div className="space-y-2">{bookings.slice(0, 5).map((booking) => <div key={booking.id} className="flex flex-wrap items-center justify-between gap-3 border-t pt-2 text-sm"><span>{new Date(booking.start_time).toLocaleString()}</span><span className="text-muted-foreground">{booking.session_type} · {booking.status} · {booking.payment}</span></div>)}</div> : <p className="text-sm text-muted-foreground">No bookings on file.</p>}<Button variant="outline" onClick={() => setHoursHistoryOpen(true)}>Hours history</Button></CardContent></Card>}
 

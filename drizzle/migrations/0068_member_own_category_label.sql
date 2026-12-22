@@ -1,0 +1,1 @@
+CREATE POLICY "Members read their own category label" ON public.member_categories FOR SELECT TO authenticated USING(EXISTS(SELECT 1 FROM public.profiles p WHERE p.user_id=(select auth.uid()) AND p.user_type=member_categories.key));

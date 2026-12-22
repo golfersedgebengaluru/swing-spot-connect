@@ -1,3 +1,4 @@
+import { useMemberCategories } from "@/hooks/useMemberCategories";
 import { useState, useRef, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -329,18 +330,12 @@ function getInitials(name?: string | null) {
   return name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2);
 }
 
-const USER_TYPES = [
-  { value: "member", label: "Member" },
-  { value: "registered", label: "Registered" },
-  { value: "non-registered", label: "Guest" },
-  { value: "birdie", label: "Birdie Member" },
-  { value: "coaching", label: "Coaching Member" },
-  { value: "guest", label: "Pre-registered" },
-];
+
 
 // ─── Main Component ──────────────────────────────────────────────
 
 export function AdminAllUsersTab() {
+  const { data: memberCategories, error: categoriesError } = useMemberCategories();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
@@ -363,7 +358,7 @@ export function AdminAllUsersTab() {
     setSort(current => (current?.key === key ? { key, dir: current.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
   };
   const requestedFilter = searchParams.get("filter");
-  const typeFilter: MemberFilter = requestedFilter === "pre-registered" || requestedFilter === "registered" || requestedFilter === "member" ? requestedFilter : "all";
+  const typeFilter = requestedFilter === "pre-registered" || requestedFilter === "registered" || requestedFilter === "member" || requestedFilter?.startsWith("category:") ? requestedFilter : "all";
   const PAGE_SIZE = 50;
   const { isAdmin, assignedCities } = useAdmin();
   const { selectedCity, availableCities } = useAdminCity();
@@ -408,7 +403,7 @@ export function AdminAllUsersTab() {
         const url = URL.createObjectURL(new Blob([content], { type }));
         const link = document.createElement("a"); link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url);
       };
-      download(customerReportCsv(rows), "customers.csv", "text/csv;charset=utf-8");
+      download(customerReportCsv(rows, new Map(memberCategories?.map(c => [c.key, c.name]))), "customers.csv", "text/csv;charset=utf-8");
       download(JSON.stringify({ ...reportArgs, as_of: report.as_of, locations: report.cities, timezone: report.timezone, customers: rows.length, reconciliation: report.reconciliation, unlinked_revenue: report.unlinked_revenue, missing_revenue_date: report.missing_revenue_date, missing_tax_data: report.missing_tax_data,
         definitions: { visits: "Past confirmed qualifying sessions, parent booking deduplicated; not verified attendance", spend: "Confirmed signed personal spend excluding recorded GST by business revenue date; currencies separate, corporate billing excluded; missing tax entries excluded and counted", balances: "Hours and points are current and account-wide", date_scope: "Visits, corporate visits and personal net spend use inclusive From/To bounds; blank bounds are unbounded; last visit and next booking remain current", channel: "Online only from explicit completed booking/payment links; otherwise Unknown" } }, null, 2), "customers-report-summary.json", "application/json");
     } catch (error) { toast({ title: "Export unavailable", description: error instanceof Error ? error.message : "Please retry.", variant: "destructive" }); }
@@ -418,7 +413,7 @@ export function AdminAllUsersTab() {
   // ─── Handlers ──────────────────────────────────────────────────
 
   const handleChangeUserType = async (profileId: string, newType: string) => {
-    const { error } = await supabase.from("profiles").update({ user_type: newType }).eq("id", profileId);
+    const { error } = await supabase.from("profiles").update({ user_type: newType }).eq("id", profileId).select("id").single();
     if (error) {
       toast({ title: "Error", description: error.message, variant: "destructive" });
     } else {
@@ -647,7 +642,7 @@ export function AdminAllUsersTab() {
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input placeholder="Search name, email or phone…" value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setPage(0); }} className="pl-9 h-9" />
         </div>
-        <Select value={typeFilter} onValueChange={(value: MemberFilter) => {
+        <Select value={typeFilter} onValueChange={(value: string) => {
           const next = new URLSearchParams(searchParams);
           if (value === "all") next.delete("filter"); else next.set("filter", value);
           setSearchParams(next, { replace: true });
@@ -659,10 +654,12 @@ export function AdminAllUsersTab() {
             <SelectItem value="pre-registered">Pre-registered</SelectItem>
             <SelectItem value="registered">Registered</SelectItem>
             <SelectItem value="member">Member</SelectItem>
+            {memberCategories?.map(c=><SelectItem key={c.key} value={`category:${c.key}`}>{c.name} category</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
 
+      {categoriesError && <p role="alert">Member categories unavailable. Please reload to retry.</p>}
       <CustomerReportControls filters={reportFilters} onChange={value => { setReportFilters(value); setPage(0); }} report={report} exporting={exporting} onExport={exportCustomers} onReview={setReviewMode} />
       <CustomerReportReview report={report} mode={reviewMode} onClose={() => setReviewMode(null)} />
       {reportError && <p role="alert" className="text-sm text-destructive">Customer report unavailable: {reportError.message}</p>}
@@ -787,8 +784,8 @@ export function AdminAllUsersTab() {
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              {USER_TYPES.map((t) => (
-                                <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                              {(memberCategories ?? []).filter(c=>c.active || c.key===u.user_type).map((t) => (
+                                <SelectItem key={t.key} value={t.key}>{t.name}{!t.active ? " (inactive)" : ""}</SelectItem>
                               ))}
                             </SelectContent>
                           </Select>

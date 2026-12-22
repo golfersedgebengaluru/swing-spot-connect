@@ -1,3 +1,4 @@
+import { membershipEndDate } from "@/lib/membership-recognition";
 import { useState, useMemo, useEffect } from "react";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -36,7 +37,7 @@ function useProductCatalogue() {
   return useQuery({
     queryKey: ["products", "catalogue"],
     queryFn: async () => {
-      const { data, error } = await (supabase.from as any)("products_public").select("*").order("sort_order");
+      const { data, error } = await supabase.from("products_public").select("*").order("sort_order");
       if (error) throw error;
       return data ?? [];
     },
@@ -704,6 +705,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, city }: Props) {
                                 onChange={(e) => updateLineItem(idx, "membershipStartsOn", e.target.value)}
                               />
                               · {item.membershipMonths} mo
+                              {lineItems[idx].membershipStartsOn && <span> · Ends {membershipEndDate(lineItems[idx].membershipStartsOn!,item.membershipMonths)}</span>}
                             </label>
                           ) : null}
                         </td>

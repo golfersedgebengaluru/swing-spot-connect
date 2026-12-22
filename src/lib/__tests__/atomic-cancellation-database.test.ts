@@ -61,8 +61,8 @@ describe("atomic paid cancellation", () => {
   it("commits exactly ₹1,250 credit, one signed reversal and complete credit-note lines without granting hours", async () => {
     expect(await cancel()).toMatchObject({ success: true, credit_amount: 1250, hours_refunded: 0, points_clawed_back: 5 });
     expect(await state()).toEqual({ booking: "cancelled", invoice: "cancelled", points: 15, credits: 1, refunds: 1, notes: 1, receipts: 1 });
-    expect((await db.query(`SELECT amount,currency,city,original_transaction_id FROM revenue_transactions WHERE transaction_type='refund'`)).rows[0]).toEqual({ amount: "-1250", currency: "INR", city: "Bengaluru", original_transaction_id: sale });
-    expect((await db.query(`SELECT line_total,quantity FROM invoice_line_items WHERE invoice_id<>'${invoice}'`)).rows).toEqual([{ line_total: "1250", quantity: "1" }]);
+    expect((await db.query(`SELECT amount::double precision AS amount,currency,city,original_transaction_id FROM revenue_transactions WHERE transaction_type='refund'`)).rows[0]).toEqual({ amount: -1250, currency: "INR", city: "Bengaluru", original_transaction_id: sale });
+    expect((await db.query(`SELECT line_total::double precision AS line_total,quantity::double precision AS quantity FROM invoice_line_items WHERE invoice_id<>'${invoice}'`)).rows).toEqual([{ line_total: 1250, quantity: 1 }]);
   });
   it("uses exactly one credit note number per cancellation, so the next credit note follows directly", async () => {
     const before = Number((await db.query<{ n: string }>(`SELECT nextval('cn_sequence') AS n`)).rows[0].n);
