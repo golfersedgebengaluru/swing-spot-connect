@@ -41,6 +41,7 @@ beforeAll(async () => {
     CREATE SEQUENCE doc_seq START 1061; CREATE FUNCTION get_next_invoice_number(text,uuid,text,int,text) RETURNS text LANGUAGE sql AS $$ SELECT $3||'/'||nextval('doc_seq') $$;`);
   await db.exec(readFileSync("drizzle/migrations/0026_membership_validity_and_hours.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0027_membership_pre_gst_spread.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0070_audited_membership_date_corrections.sql", "utf8"));
   await db.exec(readFileSync("src/test/reports/manual-invoice-existing-booking.sql", "utf8"));
   await db.exec(`CREATE TABLE payment_gateways(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text,city text,tenant_id uuid,api_key text,api_secret text,is_active boolean,updated_at timestamptz);
     CREATE TABLE pending_bookings(razorpay_order_id text); CREATE TABLE pending_guest_bookings(razorpay_order_id text);`);
@@ -209,5 +210,69 @@ describe("buying a membership package online", () => {
     await db.query(`SELECT complete_hour_purchase($1,10,5000,'INR','order_2','pay_2','10h','Bengaluru')`, [member]);
     expect((await db.query(`SELECT 1 FROM memberships`)).rows).toHaveLength(0);
     expect(await balance()).toEqual({ purchased: 10, used: 0 });
+  });
+});
+
+
+describe("correcting purchased membership dates", () => {
+  const correction = (id: string, start = "2026-08-20", months = 3, expectedStart = "2026-09-01", expectedEnd = "2026-11-30", expectedMonths = 3, reason = "Original joining date recorded late") =>
+    db.query(`SELECT correct_membership_dates($1,$2,$3,$4,$5,$6,$7) r`, [id, start, months, expectedStart, expectedEnd, expectedMonths, reason]);
+
+  it("staff backdate a plan, recalculate its end and retain an audit without changing billing", async () => {
+    await sellInPerson([{ product: birdie, total: 25000 }]);
+    const id = (await one<any>(`SELECT id FROM memberships`)).id;
+    const invoiceBefore = await one<any>(`SELECT total::float amount, invoice_date::text invoice_day, payment_status FROM invoices`);
+    const revenueBefore = await one<any>(`SELECT amount::float amount, revenue_date::text revenue_day FROM revenue_transactions`);
+    const result = await one<any>(`SELECT correct_membership_dates($1,'2026-08-20',3,'2026-09-01','2026-11-30',3,'Original joining date recorded late') r`, [id]);
+    expect(result.r).toMatchObject({ success: true, unchanged: false, starts_on: "2026-08-20", ends_on: "2026-11-19", validity_months: 3 });
+    expect(await one<any>(`SELECT sold_on::text sold, starts_on::text start, ends_on::text end, validity_months months FROM memberships`)).toEqual({ sold: "2026-09-01", start: "2026-08-20", end: "2026-11-19", months: 3 });
+    expect(await one<any>(`SELECT old_starts_on::text old_start, old_ends_on::text old_end, new_starts_on::text new_start, new_ends_on::text new_end, reason, changed_by FROM membership_date_changes`)).toEqual({ old_start: "2026-09-01", old_end: "2026-11-30", new_start: "2026-08-20", new_end: "2026-11-19", reason: "Original joining date recorded late", changed_by: staff });
+    expect(await one<any>(`SELECT total::float amount, invoice_date::text invoice_day, payment_status FROM invoices`)).toEqual(invoiceBefore);
+    expect(await one<any>(`SELECT amount::float amount, revenue_date::text revenue_day FROM revenue_transactions`)).toEqual(revenueBefore);
+  });
+
+  it("rejects stale corrections atomically", async () => {
+    await sellInPerson([{ product: birdie, total: 25000 }]);
+    const id = (await one<any>(`SELECT id FROM memberships`)).id;
+    await expect(correction(id, "2026-08-20", 3, "2026-08-01")).rejects.toThrow(/refresh and try again/);
+    expect((await one<any>(`SELECT starts_on::text start FROM memberships`)).start).toBe("2026-09-01");
+    expect((await db.query(`SELECT 1 FROM membership_date_changes`)).rows).toHaveLength(0);
+  });
+
+  it("refuses members and preserves the purchased term", async () => {
+    await sellInPerson([{ product: birdie, total: 25000 }]);
+    const id = (await one<any>(`SELECT id FROM memberships`)).id;
+    await db.exec(`UPDATE actor SET id='${member}'`);
+    await expect(correction(id)).rejects.toThrow(/Administrator city access required/);
+    expect((await one<any>(`SELECT starts_on::text start FROM memberships`)).start).toBe("2026-09-01");
+    expect((await db.query(`SELECT 1 FROM membership_date_changes`)).rows).toHaveLength(0);
+  });
+
+  it("requires a reason and a valid duration", async () => {
+    await sellInPerson([{ product: birdie, total: 25000 }]);
+    const id = (await one<any>(`SELECT id FROM memberships`)).id;
+    await expect(correction(id, "2026-08-20", 0)).rejects.toThrow(/1 to 60 months/);
+    await expect(correction(id, "2026-08-20", 3, "2026-09-01", "2026-11-30", 3, " ")).rejects.toThrow(/correction reason/);
+    expect((await db.query(`SELECT 1 FROM membership_date_changes`)).rows).toHaveLength(0);
+  });
+
+  it("applies the city expiry switch immediately and never restores closed hours", async () => {
+    await db.exec(`UPDATE bay_config SET membership_hours_auto_expire=true`);
+    await sellInPerson([{ product: birdie, total: 25000 }]);
+    const id = (await one<any>(`SELECT id FROM memberships`)).id;
+    const result = await correction(id, "2020-01-01", 3, "2026-09-01", "2026-11-30");
+    expect(Number((result.rows[0] as any).r.hours_closed)).toBe(25);
+    expect(await balance()).toEqual({ purchased: 25, used: 25 });
+    expect((await one<any>(`SELECT hours_state FROM memberships`)).hours_state).toBe("expired");
+    await db.query(`SELECT correct_membership_dates($1,CURRENT_DATE+1,3,'2020-01-01','2020-03-31',3,'Extend corrected plan')`, [id]);
+    expect(await balance()).toEqual({ purchased: 25, used: 25 });
+    expect((await one<any>(`SELECT hours_state FROM memberships`)).hours_state).toBe("expired");
+  });
+
+  it("does not rewrite cancelled membership history", async () => {
+    await sellInPerson([{ product: birdie, total: 25000 }]);
+    const id = (await one<any>(`SELECT id FROM memberships`)).id;
+    await db.exec(`UPDATE memberships SET status='cancelled', cancelled_on='2026-10-15'`);
+    await expect(correction(id)).rejects.toThrow(/Only an active membership/);
   });
 });

@@ -5,7 +5,7 @@
 - [x] Add staff-only editable original joining date, derived-history fallback and distinct existing membership validity
 - [x] Audit all original fields/actions; 170 files / 1545 tests passed; desktop/375px simulated profile save, Finance, menu and return filters checked; live schema/access guard verified; build OK
 - [ ] Real staff saves await an authorized staff session; current account shows Access Denied. Updated frontend needs publishing
-- [ ] Plan-validity changes await clarification: changing original joining date must not silently rewrite financial terms
+- [x] Active purchased plans have a separate audited Edit dates action for start and whole-month validity. It preserves billing, updates recognition, applies the centre's existing expiry setting and never restores closed hours. All 1,557 tests and isolated desktop/phone checks pass; the latest application check is clean.
 
 ## Member dashboard wallet and upcoming bookings (22 December)
 - [x] Add positive cash/hours/enabled-points wallet cards and one prominent Book a bay action

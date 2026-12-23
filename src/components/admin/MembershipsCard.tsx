@@ -14,6 +14,7 @@ import { useCancelMembership, useCustomerMemberships, type MembershipRow } from 
 import { recognizedInRange } from "@/lib/membership-recognition";
 import { getCurrencySymbol } from "@/lib/currencies";
 import { useBays } from "@/hooks/useBookings";
+import { MembershipDateCorrectionDialog } from "@/components/admin/MembershipDateCorrectionDialog";
 
 const REFUND_METHODS = ["Customer credit", "Refund request", "Cash", "UPI", "Card", "Bank transfer", "Online gateway"];
 const day = (d: string) => format(new Date(`${d}T00:00:00`), "d MMM yyyy");
@@ -134,6 +135,7 @@ function CancelMembershipDialog({ membership, symbol, onClose }: { membership: M
 export function MembershipsCard({ keys }: { keys: (string | null | undefined)[] }) {
   const { data: memberships = [], isLoading, error, refetch } = useCustomerMemberships(keys);
   const [cancelling, setCancelling] = useState<MembershipRow | null>(null);
+  const [correcting, setCorrecting] = useState<MembershipRow | null>(null);
   const { data: bays } = useBays();
   const symbolFor = (city: string) => getCurrencySymbol(bays?.find((b) => b.city === city)?.currency ?? "INR");
   const today = format(new Date(), "yyyy-MM-dd");
@@ -163,13 +165,17 @@ export function MembershipsCard({ keys }: { keys: (string | null | undefined)[] 
                 </p>
               </div>
               {m.status === "active" && (
-                <Button size="sm" variant="outline" className="min-h-9 shrink-0" onClick={() => setCancelling(m)}>Cancel membership</Button>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <Button size="sm" variant="outline" className="min-h-9" onClick={() => setCorrecting(m)}>Edit dates</Button>
+                  <Button size="sm" variant="outline" className="min-h-9" onClick={() => setCancelling(m)}>Cancel membership</Button>
+                </div>
               )}
             </div>
           );
         })}
       </CardContent>
       {cancelling && <CancelMembershipDialog membership={cancelling} symbol={symbolFor(cancelling.city)} onClose={() => setCancelling(null)} />}
+      {correcting && <MembershipDateCorrectionDialog membership={correcting} onClose={() => setCorrecting(null)} />}
     </Card>
   );
 }

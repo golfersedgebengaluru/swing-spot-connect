@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPaged } from "@/lib/supabase-paging";
 import type { MembershipTerm } from "@/lib/membership-recognition";
@@ -10,7 +10,7 @@ const TERM_COLUMNS =
   "id, user_id, city, label, product_id, revenue_transaction_id, refund_transaction_id, invoice_line_item_id, sold_on, amount, taxable_amount, gst_amount, starts_on, ends_on, status, cancelled_on, refund_amount";
 
 /**
- * Every membership that can affect a report ending on `toDay`: sold by then and not voided.
+ * Every membership that can affect a report ending on `toDay`: sold or valid by then and not voided.
  * Used by the revenue report, dashboard and P&L so they spread memberships the same way.
  */
 export async function fetchMembershipTerms(toDay: string, city?: string): Promise<MembershipTerm[]> {
@@ -19,7 +19,8 @@ export async function fetchMembershipTerms(toDay: string, city?: string): Promis
       .from("admin_membership_tax_terms")
       .select(TERM_COLUMNS)
       .neq("status", "void")
-      .lte("sold_on", toDay)
+      // An audited correction may move validity before the original sale date.
+      .or(`sold_on.lte.${toDay},starts_on.lte.${toDay}`)
       .order("sold_on", { ascending: true })
       .order("id", { ascending: true });
     if (city) q = q.eq("city", city);
@@ -45,6 +46,16 @@ export function useCustomerMemberships(keys: (string | null | undefined)[], enab
   });
 }
 
+const MEMBERSHIP_RELATED_KEYS = [
+  "member_credit", "customer_refunds", "advance_balance", "advance_transactions", "advance_balances_all",
+  "memberships", "invoices", "revenue_transactions", "revenue_summary", "member_hours", "hours_transactions",
+  "admin-dashboard-stats", "revenue_for_pl", "admin_all_users", "customer-report", "member360",
+];
+
+function invalidateMembershipData(qc: QueryClient) {
+  for (const key of MEMBERSHIP_RELATED_KEYS) qc.invalidateQueries({ queryKey: [key] });
+}
+
 export interface CancelMembershipInput {
   membershipId: string;
   cancelledOn: string;
@@ -67,10 +78,36 @@ export function useCancelMembership() {
       if (error) throw error;
       return data as { success: boolean; already_cancelled: boolean; refund_amount: number; credit_note_number?: string | null; hours_removed?: number };
     },
-    onSuccess: () => {
-      for (const key of ["member_credit", "customer_refunds", "advance_balance", "advance_transactions", "advance_balances_all", "memberships", "invoices", "revenue_transactions", "revenue_summary", "member_hours", "hours_transactions", "admin-dashboard-stats", "revenue_for_pl", "admin_all_users"]) {
-        qc.invalidateQueries({ queryKey: [key] });
-      }
+    onSuccess: () => invalidateMembershipData(qc),
+  });
+}
+
+export interface CorrectMembershipDatesInput {
+  membershipId: string;
+  startsOn: string;
+  validityMonths: number;
+  expectedStartsOn: string;
+  expectedEndsOn: string;
+  expectedValidityMonths: number;
+  reason: string;
+}
+
+export function useCorrectMembershipDates() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: CorrectMembershipDatesInput) => {
+      const { data, error } = await supabase.rpc("correct_membership_dates", {
+        p_membership_id: input.membershipId,
+        p_starts_on: input.startsOn,
+        p_validity_months: input.validityMonths,
+        p_expected_starts_on: input.expectedStartsOn,
+        p_expected_ends_on: input.expectedEndsOn,
+        p_expected_validity_months: input.expectedValidityMonths,
+        p_reason: input.reason,
+      });
+      if (error) throw error;
+      return data as { success: boolean; unchanged: boolean; starts_on: string; ends_on: string; validity_months: number; hours_closed: number };
     },
+    onSuccess: () => invalidateMembershipData(qc),
   });
 }

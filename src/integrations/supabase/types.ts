@@ -4786,6 +4786,67 @@ export type Database = {
         }
         Relationships: []
       }
+      membership_date_changes: {
+        Row: {
+          changed_by: string
+          city: string
+          created_at: string
+          id: string
+          membership_id: string
+          new_ends_on: string
+          new_starts_on: string
+          new_validity_months: number
+          old_ends_on: string
+          old_starts_on: string
+          old_validity_months: number
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_by: string
+          city: string
+          created_at?: string
+          id?: string
+          membership_id: string
+          new_ends_on: string
+          new_starts_on: string
+          new_validity_months: number
+          old_ends_on: string
+          old_starts_on: string
+          old_validity_months: number
+          reason: string
+        }
+        Update: {
+          changed_by?: string
+          city?: string
+          created_at?: string
+          id?: string
+          membership_id?: string
+          new_ends_on?: string
+          new_starts_on?: string
+          new_validity_months?: number
+          old_ends_on?: string
+          old_starts_on?: string
+          old_validity_months?: number
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_date_changes_membership_id_fkey"
+            columns: ["membership_id"]
+            isOneToOne: false
+            referencedRelation: "admin_membership_tax_terms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "membership_date_changes_membership_id_fkey"
+            columns: ["membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       memberships: {
         Row: {
           amount: number
@@ -7723,6 +7784,18 @@ export type Database = {
           p_expected_start: string
           p_reason: string
           p_start: string
+        }
+        Returns: Json
+      }
+      correct_membership_dates: {
+        Args: {
+          p_expected_ends_on: string
+          p_expected_starts_on: string
+          p_expected_validity_months: number
+          p_membership_id: string
+          p_reason: string
+          p_starts_on: string
+          p_validity_months: number
         }
         Returns: Json
       }
