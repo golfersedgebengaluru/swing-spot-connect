@@ -2437,11 +2437,11 @@ Deno.serve(async (req) => {
     if (action === "approve_booking") {
       const { booking_id } = params;
 
-      // Check admin role
+      // Admins and site admins may decide coaching requests; city scope is checked below.
       const adminClient = createAdminClient();
-      const { data: isAdmin } = await adminClient.rpc("has_role", { _user_id: userId, _role: "admin" });
-      if (!isAdmin) {
-        return new Response(JSON.stringify({ error: "Admin access required" }), {
+      const { data: isAdminOrSiteAdmin } = await supabase.rpc("is_admin_or_site_admin", { _user_id: userId });
+      if (!isAdminOrSiteAdmin) {
+        return new Response(JSON.stringify({ error: "Admin or site admin access required" }), {
           status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
@@ -2456,6 +2456,13 @@ Deno.serve(async (req) => {
       if (!booking) {
         return new Response(JSON.stringify({ error: "Pending booking not found" }), {
           status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: hasCityAccess } = await supabase.rpc("has_city_access", { _user_id: userId, _city: booking.city });
+      if (!hasCityAccess) {
+        return new Response(JSON.stringify({ error: "You do not have access to this city" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 
@@ -2595,9 +2602,9 @@ Deno.serve(async (req) => {
       const { booking_id, reject_message } = params;
 
       const adminClient = createAdminClient();
-      const { data: isAdmin } = await adminClient.rpc("has_role", { _user_id: userId, _role: "admin" });
-      if (!isAdmin) {
-        return new Response(JSON.stringify({ error: "Admin access required" }), {
+      const { data: isAdminOrSiteAdmin } = await supabase.rpc("is_admin_or_site_admin", { _user_id: userId });
+      if (!isAdminOrSiteAdmin) {
+        return new Response(JSON.stringify({ error: "Admin or site admin access required" }), {
           status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
@@ -2612,6 +2619,13 @@ Deno.serve(async (req) => {
       if (!booking) {
         return new Response(JSON.stringify({ error: "Pending booking not found" }), {
           status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: hasCityAccess } = await supabase.rpc("has_city_access", { _user_id: userId, _city: booking.city });
+      if (!hasCityAccess) {
+        return new Response(JSON.stringify({ error: "You do not have access to this city" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 
