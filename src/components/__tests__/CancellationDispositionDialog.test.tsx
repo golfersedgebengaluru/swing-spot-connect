@@ -32,6 +32,14 @@ describe("booking credit or refund choice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm Cancellation" }));
     expect(confirm).toHaveBeenCalledWith("external_refund");
   });
+  it("returns the full payment to store credit and charges only the cash refund", async () => {
+    mount(true);
+    const credit = await screen.findByRole("radio", { name: /Keep as credit/ });
+    expect(credit.closest("label")?.textContent).toContain("No cancellation charge");
+    expect(credit.closest("label")?.textContent).toContain("2,360");
+    const refund = screen.getByRole("radio", { name: /Request refund/ });
+    expect(refund.closest("label")?.textContent).toContain("10% cancellation charge");
+  });
   it("failed payment checks cannot accidentally cancel a paid booking as hours", async () => {
     const confirm = mount(true, true);
     await screen.findByRole("alert");

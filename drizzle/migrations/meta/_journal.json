@@ -498,6 +498,13 @@
       "when": 1797999308706,
       "tag": "0070_audited_membership_date_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798535273972,
+      "tag": "0071_credit_returns_full_payment",
+      "breakpoints": true
     }
   ]
 }

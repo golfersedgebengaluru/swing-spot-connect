@@ -32,6 +32,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("drizzle/migrations/0013_restrict_cancellation_receipt_grants.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0025_single_credit_note_number_per_cancellation.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0056_equal_cancellation_charge_for_credit_and_refund.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0071_credit_returns_full_payment.sql", "utf8"));
 }, 30000);
 afterAll(async () => { await db?.close(); });
 beforeEach(async () => {
@@ -116,16 +117,21 @@ describe("atomic paid cancellation", () => {
     expect(await cancel("external_refund")).toMatchObject({ refund_amount: 1125, credit_amount: 0 });
     expect(await state()).toMatchObject({ booking: "cancelled", invoice: "issued", credits: 0, notes: 0, refunds: 1 });
   });
-  it("deducts the same 10% charge from customer credit and scales its credit note", async () => {
+  it("returns the full payment to customer credit even when the city charges 10%", async () => {
     await db.exec("UPDATE bay_config SET cancellation_fee_pct=10");
-    expect(await cancel()).toMatchObject({ credit_amount: 1125, refund_amount: 1125 });
-    expect((await db.query("SELECT total,subtotal FROM invoices WHERE invoice_type='credit_note'")).rows[0]).toEqual({total:'1125.00',subtotal:'1125.00'});
-    expect((await db.query(`SELECT line_total,quantity FROM invoice_line_items WHERE invoice_id<>'${invoice}'`)).rows[0]).toEqual({line_total:'1125.00',quantity:'0.90000000000000000000'});
+    expect(await cancel()).toMatchObject({ credit_amount: 1250, refund_amount: 1250 });
+    expect((await db.query("SELECT total::float AS total,subtotal::float AS subtotal FROM invoices WHERE invoice_type='credit_note'")).rows[0]).toEqual({total:1250,subtotal:1250});
+    expect((await db.query(`SELECT line_total::float AS line_total,quantity::float AS quantity FROM invoice_line_items WHERE invoice_id<>'${invoice}'`)).rows[0]).toEqual({line_total:1250,quantity:1});
   });
-  it("a 100% charge cancels without creating a zero credit note or advance", async () => {
+  it("a 100% charge cancels a cash refund without creating a zero refund or credit note", async () => {
     await db.exec("UPDATE bay_config SET cancellation_fee_pct=100");
-    expect(await cancel()).toMatchObject({credit_amount:0,refund_amount:0});
+    expect(await cancel("external_refund")).toMatchObject({credit_amount:0,refund_amount:0});
     expect(await state()).toMatchObject({booking:'cancelled',credits:0,notes:0,refunds:0});
+  });
+  it("a 100% charge still returns the full payment to customer credit", async () => {
+    await db.exec("UPDATE bay_config SET cancellation_fee_pct=100");
+    expect(await cancel()).toMatchObject({credit_amount:1250,refund_amount:1250});
+    expect(await state()).toMatchObject({booking:'cancelled',credits:1,notes:1,refunds:1});
   });
   it("does not enter the paid flow for manual sales or hours-only bookings", async () => {
     await db.exec(`UPDATE revenue_transactions SET transaction_type='booking'`);

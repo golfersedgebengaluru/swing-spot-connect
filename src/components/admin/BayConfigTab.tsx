@@ -64,7 +64,7 @@ function CancellationFeeEditor({ city }: { city: string }) {
         <Label className="text-sm">Cancellation Fee (%)</Label>
       </div>
       <p className="text-xs text-muted-foreground">
-        Applied to paid booking cancellations for both customer credit and refund requests.
+        Applied when a customer asks for a cash refund. Keeping the payment as store credit returns the full amount.
       </p>
       <div className="flex items-center gap-2">
         <Input
