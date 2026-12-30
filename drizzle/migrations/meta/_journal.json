@@ -505,6 +505,27 @@
       "when": 1798535273972,
       "tag": "0071_credit_returns_full_payment",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798612230412,
+      "tag": "0072_weekend_rate_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798612295127,
+      "tag": "0073_weekend_rate_rule_policy_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798612477298,
+      "tag": "0074_booking_rate_day_type_server_read",
+      "breakpoints": true
     }
   ]
 }

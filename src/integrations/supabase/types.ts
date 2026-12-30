@@ -300,6 +300,7 @@ export type Database = {
           open_time: string
           timezone: string
           updated_at: string
+          weekend_rate_peak_enabled: boolean
         }
         ComputedFields: never
         Insert: {
@@ -315,6 +316,7 @@ export type Database = {
           open_time?: string
           timezone?: string
           updated_at?: string
+          weekend_rate_peak_enabled?: boolean
         }
         Update: {
           availability_source?: string
@@ -329,6 +331,7 @@ export type Database = {
           open_time?: string
           timezone?: string
           updated_at?: string
+          weekend_rate_peak_enabled?: boolean
         }
         Relationships: []
       }
@@ -1019,6 +1022,28 @@ export type Database = {
             referencedColumns: ["city"]
           },
         ]
+      }
+      city_weekend_rate_dates: {
+        Row: {
+          city: string
+          created_at: string
+          id: string
+          override_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          city: string
+          created_at?: string
+          id?: string
+          override_date: string
+        }
+        Update: {
+          city?: string
+          created_at?: string
+          id?: string
+          override_date?: string
+        }
+        Relationships: []
       }
       coach_students: {
         Row: {
@@ -7634,6 +7659,10 @@ export type Database = {
       booking_cancellation_amount: {
         Args: { p_fee: number; p_paid: number }
         Returns: number
+      }
+      booking_rate_day_type: {
+        Args: { p_bay_id: string; p_start_time: string }
+        Returns: string
       }
       caller_may_inspect_other_users: {
         Args: Record<PropertyKey, never>

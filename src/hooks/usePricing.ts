@@ -89,3 +89,94 @@ export function useUpdateHourPackage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["hour_packages"] }),
   });
 }
+
+export type BookingRateDayType = "weekday" | "weekend";
+
+/** The server's rate decision for a bay's actual start instant. */
+export function useBookingRateDayType(bayId?: string, startTime?: string | null) {
+  return useQuery({
+    queryKey: ["booking_rate_day_type", bayId, startTime],
+    enabled: !!bayId && !!startTime,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("booking_rate_day_type", {
+        p_bay_id: bayId!,
+        p_start_time: startTime!,
+      });
+      if (error) throw error;
+      return data as BookingRateDayType | null;
+    },
+  });
+}
+
+export function useWeekendRateDates(city?: string) {
+  return useQuery({
+    queryKey: ["city_weekend_rate_dates", city],
+    enabled: !!city,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("city_weekend_rate_dates")
+        .select("id, city, override_date")
+        .eq("city", city!)
+        .order("override_date");
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export function useUpdateWeekendRatePeak() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ city, enabled }: { city: string; enabled: boolean }) => {
+      const { data, error } = await supabase
+        .from("bay_config")
+        .update({ weekend_rate_peak_enabled: enabled })
+        .eq("city", city)
+        .select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("This city's pricing rule could not be saved. You may not have permission.");
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["bay_config"] });
+      qc.invalidateQueries({ queryKey: ["booking_rate_day_type"] });
+    },
+  });
+}
+
+export function useAddWeekendRateDate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ city, overrideDate }: { city: string; overrideDate: string }) => {
+      const { data, error } = await supabase
+        .from("city_weekend_rate_dates")
+        .insert({ city, override_date: overrideDate })
+        .select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("This date could not be saved. You may not have permission.");
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["city_weekend_rate_dates"] });
+      qc.invalidateQueries({ queryKey: ["booking_rate_day_type"] });
+    },
+  });
+}
+
+export function useDeleteWeekendRateDate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await supabase
+        .from("city_weekend_rate_dates")
+        .delete()
+        .eq("id", id)
+        .select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("This date could not be removed. You may not have permission.");
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["city_weekend_rate_dates"] });
+      qc.invalidateQueries({ queryKey: ["booking_rate_day_type"] });
+    },
+  });
+}

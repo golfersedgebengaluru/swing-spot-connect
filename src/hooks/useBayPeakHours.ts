@@ -50,6 +50,7 @@ export function useAddBayPeakHour() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bay_peak_hours"] });
       queryClient.invalidateQueries({ queryKey: ["bay_peak_hours_all"] });
+      queryClient.invalidateQueries({ queryKey: ["booking_rate_day_type"] });
     },
   });
 }
@@ -64,6 +65,7 @@ export function useDeleteBayPeakHour() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bay_peak_hours"] });
       queryClient.invalidateQueries({ queryKey: ["bay_peak_hours_all"] });
+      queryClient.invalidateQueries({ queryKey: ["booking_rate_day_type"] });
     },
   });
 }

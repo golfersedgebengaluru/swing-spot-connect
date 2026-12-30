@@ -21,7 +21,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useBays, useAvailableSlots, useCreateBooking, useUserHoursBalance, useCities, useUserProfile, useAppCalendarCities } from "@/hooks/useBookings";
 import { bayChoices, bayTypeOf, canStartAt, practiceHoursFor, priceRowFor } from "@/lib/bay-types";
 import { getBookableWindow } from "@/lib/extended-hours";
-import { useBayPricing } from "@/hooks/usePricing";
+import { useBayPricing, useBookingRateDayType } from "@/hooks/usePricing";
 import { useBayHolidays } from "@/hooks/useBayHolidays";
 import { isDateBlocked } from "@/lib/bay-schedule-utils";
 import { useToast } from "@/hooks/use-toast";
@@ -114,13 +114,13 @@ export default function PublicBooking() {
     { refetchInterval: 30000, includeExtended }
   );
 
-  // Get pricing for current selection
+  // The server decides weekday/weekend pricing from the actual start instant,
+  // including city date overrides and the optional peak-hour rule.
+  const { data: rateDayType } = useBookingRateDayType(currentBay?.id, selectedSlot);
   const currentPrice = useMemo(() => {
-    if (!selectedCity || !bayPricing) return null;
-    const isWeekend = selectedDate ? [0, 6].includes(selectedDate.getDay()) : false;
-    const dayType = isWeekend ? "weekend" : "weekday";
-    return priceRowFor(bayPricing, selectedCity, bayTypeOf(currentBay), dayType, (s) => s === sessionType);
-  }, [selectedCity, bayPricing, selectedDate, sessionType, currentBay]);
+    if (!selectedCity || !bayPricing || !rateDayType) return null;
+    return priceRowFor(bayPricing, selectedCity, bayTypeOf(currentBay), rateDayType, (s) => s === sessionType);
+  }, [selectedCity, bayPricing, rateDayType, sessionType, currentBay]);
 
   const totalCost = currentPrice ? currentPrice.price_per_hour * (duration / 60) : 0;
   const finalBookingTotal = Math.max(0, totalCost - couponDiscount);
@@ -482,11 +482,13 @@ export default function PublicBooking() {
                         {sessionType === "individual" ? "Individual" : sessionType === "couple" ? "Couple" : "Group"} rate
                       </Badge>
                     </div>
-                    {currentPrice && (
+                    {currentPrice ? (
                       <p className="mt-2 text-sm text-muted-foreground">
                         ₹{currentPrice.price_per_hour}/hr · {currentPrice.label || currentPrice.session_type}
                       </p>
-                    )}
+                    ) : selectedDate && !selectedSlot ? (
+                      <p className="mt-2 text-xs text-muted-foreground">Choose a time slot to see the applicable rate.</p>
+                    ) : null}
                   </CardContent>
                 </Card>
               )}

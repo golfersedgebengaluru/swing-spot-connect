@@ -20,7 +20,7 @@ import { getBookableWindow } from "@/lib/extended-hours";
 import { bayTypeOf, practiceHoursFor, priceRowFor } from "@/lib/bay-types";
 import { Switch } from "@/components/ui/switch";
 import { useAdminCity } from "@/contexts/AdminCityContext";
-import { useBayPricing } from "@/hooks/usePricing";
+import { useBayPricing, useBookingRateDayType } from "@/hooks/usePricing";
 import { useOfflinePaymentMethods } from "@/hooks/useOfflinePaymentMethods";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -191,19 +191,6 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
 
   const playerSessionType = numPlayers === 1 ? "individual" : numPlayers === 2 ? "couple" : "group";
 
-  const currentPrice = useMemo(() => {
-    if (!selectedCity || !bayPricing || !selectedDate) return null;
-    const isWeekend = [0, 6].includes(selectedDate.getDay());
-    const dayType = isWeekend ? "weekend" : "weekday";
-    if (sessionType === "coaching") {
-      // Use coaching rate from bay_pricing (e.g. coaching_60)
-      return priceRowFor(bayPricing, selectedCity, bayTypeOf(currentBay), dayType, (s) => s.includes("coaching"));
-    }
-    return priceRowFor(bayPricing, selectedCity, bayTypeOf(currentBay), dayType, (s) => s === playerSessionType);
-  }, [selectedCity, bayPricing, selectedDate, playerSessionType, sessionType, currentBay]);
-
-  const totalCost = currentPrice ? currentPrice.price_per_hour * (duration / 60) : 0;
-
   const startTime = useMemo(() => {
     if (!selectedDate) return null;
     const d = new Date(selectedDate);
@@ -215,6 +202,18 @@ export function ManualBookingDialog({ open, onOpenChange, participantOf, prefill
     if (!startTime) return null;
     return new Date(new Date(startTime).getTime() + duration * 60 * 1000).toISOString();
   }, [startTime, duration]);
+
+  const { data: rateDayType } = useBookingRateDayType(currentBay?.id, startTime);
+  const currentPrice = useMemo(() => {
+    if (!selectedCity || !bayPricing || !selectedDate || !rateDayType) return null;
+    if (sessionType === "coaching") {
+      // Use coaching rate from bay_pricing (e.g. coaching_60)
+      return priceRowFor(bayPricing, selectedCity, bayTypeOf(currentBay), rateDayType, (s) => s.includes("coaching"));
+    }
+    return priceRowFor(bayPricing, selectedCity, bayTypeOf(currentBay), rateDayType, (s) => s === playerSessionType);
+  }, [selectedCity, bayPricing, selectedDate, rateDayType, playerSessionType, sessionType, currentBay]);
+
+  const totalCost = currentPrice ? currentPrice.price_per_hour * (duration / 60) : 0;
 
   // Search profiles
   const handleSearch = async () => {

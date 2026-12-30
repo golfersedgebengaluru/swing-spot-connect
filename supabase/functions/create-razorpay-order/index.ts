@@ -5,7 +5,6 @@ import {
   bookingCharge,
   bookingDurationMinutes,
   couponDiscount,
-  dayTypeForDate,
   isLocalDateOfStart,
 } from "../_shared/checkout-pricing.ts";
 import { cityBookingMode, loadBay, PAYMENT_HOLD_MINUTES, releaseHold, reserveBay } from "../_shared/app-availability.ts";
@@ -154,18 +153,22 @@ serve(async (req) => {
       let bay = await loadBay(admin, order.bay_id);
       if (!bay || !bay.is_active) return json({ error: "This bay is not available" }, 400);
       if (!isLocalDateOfStart(order.local_date, order.start_time)) return json({ error: "Booking date does not match the selected time" }, 400);
-      const dayType = dayTypeForDate(order.local_date);
+      const startMs = Date.parse(order.start_time);
+      const endTime = new Date(startMs + order.duration_minutes * 60_000).toISOString();
+      const startTime = new Date(startMs).toISOString();
+      if (bookingDurationMinutes(startTime, endTime) !== order.duration_minutes) return json({ error: "Invalid booking duration" }, 400);
+
+      const { data: dayType, error: dayTypeError } = await admin.rpc("booking_rate_day_type", {
+        p_bay_id: bay.id,
+        p_start_time: startTime,
+      });
+      if (dayTypeError || !dayType) return json({ error: "Price not available for this selection." }, 400);
       const { data: price } = await admin
         .from("bay_pricing")
         .select("price_per_hour, currency")
         .eq("city", bay.city).eq("bay_type", bay.bay_type).eq("day_type", dayType).eq("session_type", order.session_type)
         .order("id").limit(1).maybeSingle();
       if (!price) return json({ error: "Price not available for this selection." }, 400);
-
-      const startMs = Date.parse(order.start_time);
-      const endTime = new Date(startMs + order.duration_minutes * 60_000).toISOString();
-      const startTime = new Date(startMs).toISOString();
-      if (bookingDurationMinutes(startTime, endTime) !== order.duration_minutes) return json({ error: "Invalid booking duration" }, 400);
 
       // Checkout is customer-only: the time must be inside the bay's opening hours
       // (holidays, off days, day-specific and extended hours). Staff use walk-ins.

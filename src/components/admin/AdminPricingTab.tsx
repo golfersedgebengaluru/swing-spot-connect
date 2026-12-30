@@ -6,18 +6,21 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Save, IndianRupee, Package, Link2, Plus, Trash2, Trophy } from "lucide-react";
+import { Loader2, Save, IndianRupee, Package, Link2, Plus, Trash2, Trophy, CalendarIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useBayPricing, useUpsertBayPricing, useDeleteBayPricing, useHourPackages, useUpdateHourPackage } from "@/hooks/usePricing";
+import { useBayPricing, useUpsertBayPricing, useDeleteBayPricing, useHourPackages, useUpdateHourPackage, useWeekendRateDates, useUpdateWeekendRatePeak, useAddWeekendRateDate, useDeleteWeekendRateDate } from "@/hooks/usePricing";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useBays, useAllCities } from "@/hooks/useBookings";
+import { useBays, useAllCities, useBayConfig } from "@/hooks/useBookings";
 import { useAdminCity } from "@/contexts/AdminCityContext";
 import { useAllProducts } from "@/hooks/useProducts";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { ScrollableTable } from "@/components/ui/scrollable-table";
 import { BAY_TYPE_LABELS, bayTypeOf, type BayType } from "@/lib/bay-types";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { format } from "date-fns";
 
 const DAY_TYPES = [
   { key: "weekday", label: "Weekday" },
@@ -28,9 +31,13 @@ function BayPricingSection() {
   const { toast } = useToast();
   const { data: pricing, isLoading } = useBayPricing();
   const { data: bays } = useBays();
+  const { data: bayConfigs } = useBayConfig();
   const { data: allProducts } = useAllProducts();
   const upsert = useUpsertBayPricing();
   const deletePricing = useDeleteBayPricing();
+  const updateWeekendPeak = useUpdateWeekendRatePeak();
+  const addWeekendDate = useAddWeekendRateDate();
+  const deleteWeekendDate = useDeleteWeekendRateDate();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [serviceEdits, setServiceEdits] = useState<Record<string, string | null>>({});
   const [selectedCity, setSelectedCity] = useState<string>("");
@@ -38,6 +45,7 @@ function BayPricingSection() {
   const [showAdd, setShowAdd] = useState(false);
   const [newSessionKey, setNewSessionKey] = useState("");
   const [newSessionLabel, setNewSessionLabel] = useState("");
+  const [newRateDate, setNewRateDate] = useState<Date>();
 
   const services = useMemo(() =>
     (allProducts ?? []).filter((p: any) => p.item_type === "service"),
@@ -53,6 +61,8 @@ function BayPricingSection() {
   const { data: cities = [] } = useAllCities();
 
   const effectiveCity = globalCity || selectedCity || cities[0] || "";
+  const { data: weekendRateDates = [] } = useWeekendRateDates(effectiveCity || undefined);
+  const weekendPeakEnabled = (bayConfigs ?? []).find((c: any) => c.city === effectiveCity)?.weekend_rate_peak_enabled ?? false;
   const [bayType, setBayType] = useState<BayType>("standard");
   // Bunker pricing is only offered where the city actually has a Bunker bay (or already has Bunker prices).
   const cityHasBunker = useMemo(
@@ -199,6 +209,40 @@ function BayPricingSection() {
     }
   };
 
+  const handleWeekendPeakChange = async (enabled: boolean) => {
+    try {
+      await updateWeekendPeak.mutateAsync({ city: effectiveCity, enabled });
+      toast({ title: "Weekend rate rule saved" });
+    } catch (err: any) {
+      toast({ title: "Rule not saved", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const handleAddWeekendDate = async () => {
+    if (!newRateDate || !effectiveCity) return;
+    const overrideDate = format(newRateDate, "yyyy-MM-dd");
+    if (weekendRateDates.some((d) => d.override_date === overrideDate)) {
+      toast({ title: "Date already added", description: "Choose another date.", variant: "destructive" });
+      return;
+    }
+    try {
+      await addWeekendDate.mutateAsync({ city: effectiveCity, overrideDate });
+      setNewRateDate(undefined);
+      toast({ title: "Weekend-rate date added" });
+    } catch (err: any) {
+      toast({ title: "Date not saved", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const handleDeleteWeekendDate = async (id: string) => {
+    try {
+      await deleteWeekendDate.mutateAsync(id);
+      toast({ title: "Weekend-rate date removed" });
+    } catch (err: any) {
+      toast({ title: "Date not removed", description: err.message, variant: "destructive" });
+    }
+  };
+
   const hasChanges = Object.keys(edits).length > 0 || Object.keys(serviceEdits).length > 0;
 
   if (isLoading) return <Loader2 className="mx-auto h-8 w-8 animate-spin" />;
@@ -229,6 +273,75 @@ function BayPricingSection() {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+        )}
+
+        {effectiveCity && (
+          <div className="rounded-lg border border-border p-4 space-y-4">
+            <div>
+              <h3 className="text-sm font-medium">Weekend rate rules</h3>
+              <p className="text-xs text-muted-foreground mt-1">Use the existing weekend prices for peak hours or selected dates.</p>
+            </div>
+
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="weekend-peak-rate">Use weekend rates during peak hours</Label>
+                <p className="text-xs text-muted-foreground">Weekday bookings starting in a bay&apos;s peak window use its weekend rate.</p>
+              </div>
+              <Switch
+                id="weekend-peak-rate"
+                checked={weekendPeakEnabled}
+                onCheckedChange={handleWeekendPeakChange}
+                disabled={updateWeekendPeak.isPending}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Specific dates</Label>
+              <p className="text-xs text-muted-foreground">These dates use weekend rates all day. They do not close bookings.</p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" className="w-full sm:w-[240px] justify-start text-left font-normal">
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {newRateDate ? format(newRateDate, "PPP") : "Pick a date"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={newRateDate}
+                      onSelect={setNewRateDate}
+                      initialFocus
+                      className="p-3 pointer-events-auto"
+                    />
+                  </PopoverContent>
+                </Popover>
+                <Button size="sm" onClick={handleAddWeekendDate} disabled={!newRateDate || addWeekendDate.isPending}>
+                  {addWeekendDate.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Plus className="mr-1 h-4 w-4" />}
+                  Add date
+                </Button>
+              </div>
+              {weekendRateDates.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {weekendRateDates.map((d) => (
+                    <div key={d.id} className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm">
+                      <span>{format(new Date(`${d.override_date}T12:00:00`), "d MMM yyyy")}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-5 w-5"
+                        aria-label={`Remove weekend-rate date ${d.override_date}`}
+                        disabled={deleteWeekendDate.isPending}
+                        onClick={() => handleDeleteWeekendDate(d.id)}
+                      >
+                        <Trash2 className="h-3 w-3 text-destructive" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
