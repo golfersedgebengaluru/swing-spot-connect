@@ -18,18 +18,21 @@ export default function ForgotPassword() {
     e.preventDefault();
     if (!email.trim()) return;
     setSubmitting(true);
-    const { error } = await supabase.functions.invoke("request-password-reset", {
-      body: {
-        email: email.trim().toLowerCase(),
-        redirect_to: `${window.location.origin}/reset-password`,
-      },
-    });
-    setSubmitting(false);
-    if (error) {
-      toast({ title: "Couldn't send reset email", description: error.message, variant: "destructive" });
-      return;
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      setSent(true);
+    } catch (error) {
+      toast({
+        title: "Couldn't send reset email",
+        description: error instanceof Error ? error.message : "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setSubmitting(false);
     }
-    setSent(true);
   };
 
   return (

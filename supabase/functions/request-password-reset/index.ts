@@ -19,7 +19,8 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  // Always respond success-shaped to avoid leaking which emails exist
+  // Compatibility for previously published pages; use the same Auth delivery
+  // as the current browser page, without profile lookup or custom email.
   try {
     if (req.method !== "POST") {
       return json({ success: true }, 200);
@@ -39,56 +40,18 @@ Deno.serve(async (req) => {
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const admin = createClient(supabaseUrl, serviceKey);
-
-    // Look up profile (best-effort) for display_name + to gate enumeration
-    const { data: profile } = await admin
-      .from("profiles")
-      .select("user_id, id, email, display_name")
-      .ilike("email", emailRaw)
-      .maybeSingle();
-
-    if (!profile?.email) {
-      return json({ success: true });
-    }
-
-    // Generate recovery link via admin API — yields the same #access_token=...&type=recovery hash
-    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
-      type: "recovery",
-      email: profile.email,
-      options: { redirectTo },
+    const auth = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      auth: { persistSession: false, autoRefreshToken: false },
     });
-
-    if (linkError || !linkData?.properties?.action_link) {
-      console.error("[request-password-reset] generateLink failed", linkError);
-      return json({ success: true });
-    }
-
-    const resetUrl = linkData.properties.action_link;
-
-    // Fire the email through the existing branded sender (Resend, notify@golfersedge.in)
-    const { error: invokeError } = await admin.functions.invoke("send-notification-email", {
-      body: {
-        template: "password_reset",
-        subject: "Reset your Golfer's Edge password",
-        recipient_email: profile.email,
-        data: {
-          display_name: profile.display_name || null,
-          reset_url: resetUrl,
-          expires_in_minutes: 60,
-        },
-      },
-    });
-
-    if (invokeError) {
-      console.error("[request-password-reset] send-notification-email failed", invokeError);
+    const { error } = await auth.auth.resetPasswordForEmail(emailRaw, { redirectTo });
+    if (error) {
+      console.error("[request-password-reset] recovery failed", { status: error.status, code: error.code });
+      return json({ success: false, error: "Unable to request a reset email. Please try again." });
     }
 
     return json({ success: true });
-  } catch (err) {
-    console.error("[request-password-reset] unexpected error", err);
-    // Always 200 to bypass fetch masking and avoid leaking errors to clients
-    return json({ success: true });
+  } catch {
+    console.error("[request-password-reset] recovery request failed");
+    return json({ success: false, error: "Unable to request a reset email. Please try again." });
   }
 });
