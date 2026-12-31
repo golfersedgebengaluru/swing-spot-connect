@@ -53,6 +53,7 @@ beforeAll(async () => {
     ALTER TABLE bookings ADD COLUMN billing_status text;
     CREATE FUNCTION get_next_invoice_number(text,uuid,text,int) RETURNS text LANGUAGE sql AS $$ SELECT $3||'/'||nextval('doc_seq') $$;`);
   await db.exec(readFileSync("drizzle/migrations/0077_birdie_online_renewal.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0078_birdie_first_purchase.sql", "utf8"));
 }, 30000);
 afterAll(async () => { await db?.close(); });
 
@@ -291,6 +292,17 @@ describe("Birdie renewal atomic completion", () => {
       VALUES('renewal',$1,25,30000,'Birdie','INR','Bengaluru','pending',3,$2::jsonb,'2026-12-31T10:00:00Z')`,[member,JSON.stringify({id:birdie,name:'Birdie',gst_rate:18,sac_code:'999652'})]);
   }
   const finish=()=>db.query(`SELECT complete_hour_purchase($1,1,1,'USD','renewal','pay_renewal','tampered','Chennai') result`,[staff]);
+  it("activates a first-time buyer only at paid completion and replay adds nothing",async()=>{
+    await db.exec(`UPDATE profiles SET user_type='registered' WHERE user_id='${member}'`);
+    await start();
+    expect(await one(`SELECT user_type FROM profiles`)).toEqual({user_type:'registered'});
+    expect(await balance()).toBeUndefined();
+    await finish(); await finish();
+    expect(await one(`SELECT user_type FROM profiles`)).toEqual({user_type:'birdie'});
+    expect(await balance()).toEqual({purchased:25,used:0});
+    expect((await db.query(`SELECT 1 FROM memberships`)).rows).toHaveLength(1);
+    expect((await db.query(`SELECT 1 FROM invoices WHERE payment_status='paid'`)).rows).toHaveLength(1);
+  });
   it("uses saved terms despite admin edits or supplied arguments and creates one paid invoice",async()=>{
     await start(); await db.exec(`UPDATE products SET price=40000,membership_validity_months=6,gst_rate=0 WHERE id='${birdie}'`);
     await finish(); await finish();
@@ -301,13 +313,16 @@ describe("Birdie renewal atomic completion", () => {
     expect((await db.query(`SELECT 1 FROM hours_transactions`)).rows).toHaveLength(1);
   });
   it("rolls back all credits when invoice settings are missing and recovers once repaired",async()=>{
+    await db.exec(`UPDATE profiles SET user_type='registered' WHERE user_id='${member}'`);
     await start(); await db.exec(`DELETE FROM financial_years`);
     await expect(finish()).rejects.toThrow(/invoice could not be generated/);
     expect(await balance()).toBeUndefined();
     expect((await db.query(`SELECT 1 FROM revenue_transactions`)).rows).toHaveLength(0);
     expect((await db.query(`SELECT 1 FROM memberships`)).rows).toHaveLength(0);
     expect(await one(`SELECT status FROM pending_purchases`)).toEqual({status:'pending'});
+    expect(await one(`SELECT user_type FROM profiles`)).toEqual({user_type:'registered'});
     await db.exec(`INSERT INTO financial_years VALUES('${fy}',true,'Bengaluru')`);await finish();
+    expect(await one(`SELECT user_type FROM profiles`)).toEqual({user_type:'birdie'});
     expect(await balance()).toEqual({purchased:25,used:0});
   });
   it("rejects missing or reused payment references without crediting",async()=>{

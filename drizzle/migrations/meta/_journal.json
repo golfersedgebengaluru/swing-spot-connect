@@ -547,6 +547,13 @@
       "when": 1798712421538,
       "tag": "0077_birdie_online_renewal",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798713461138,
+      "tag": "0078_birdie_first_purchase",
+      "breakpoints": true
     }
   ]
 }

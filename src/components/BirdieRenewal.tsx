@@ -22,9 +22,11 @@ import {
 export function BirdieRenewal({
   city,
   profileId,
+  isBirdie = true,
 }: {
   city: string | null;
   profileId: string;
+  isBirdie?: boolean;
 }) {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -92,7 +94,7 @@ export function BirdieRenewal({
       );
       if (error || order?.error || !order?.order_id)
         throw new Error(
-          order?.error || error?.message || "Could not start renewal",
+          order?.error || error?.message || "Could not start membership payment",
         );
       await payForOrder(order as CheckoutOrder, {
         description: plan.name,
@@ -110,7 +112,7 @@ export function BirdieRenewal({
       if (result.status !== "completed") {
         setAwaiting(true);
         setMessage(
-          "Payment is being checked. Your renewal will complete automatically after verification. Please do not pay again; check your profile or contact the centre.",
+          "Payment is being checked. Your membership purchase will complete automatically after verification. Please do not pay again; check your profile or contact the centre.",
         );
         return;
       }
@@ -124,11 +126,13 @@ export function BirdieRenewal({
       ])
         await qc.invalidateQueries({ queryKey: [key] });
       setMessage(
-        "Renewal complete. Your hours, membership dates and paid invoice are now recorded.",
+        isBirdie
+          ? "Renewal complete. Your hours, membership dates and paid invoice are now recorded."
+          : "Membership purchase complete. Your Birdie membership, hours, dates and paid invoice are now recorded.",
       );
       setAwaiting(true);
     } catch (e) {
-      const text = e instanceof Error ? e.message : "Unable to renew";
+      const text = e instanceof Error ? e.message : "Unable to purchase membership";
       if (paid) {
         setAwaiting(true);
         setMessage(
@@ -137,7 +141,7 @@ export function BirdieRenewal({
       } else
         setMessage(
           text === PAYMENT_CANCELLED
-            ? "Payment window closed. No renewal has been confirmed. If your bank shows a debit, check with the centre before paying again."
+            ? "Payment window closed. No membership purchase has been confirmed. If your bank shows a debit, check with the centre before paying again."
             : text,
         );
     } finally {
@@ -160,16 +164,16 @@ export function BirdieRenewal({
           setOpen(true);
         }}
       >
-        Renew and pay online
+        {isBirdie ? "Renew and pay online" : "Buy Birdie membership"}
       </Button>
       {!city && (
         <p className="text-xs text-muted-foreground">
-          Set your preferred city to renew.
+          Set your preferred city to buy or renew.
         </p>
       )}
       {error && (
         <p role="alert" className="text-xs text-muted-foreground">
-          Online renewal is unavailable. Please contact the centre.
+          Online membership purchase is unavailable. Please contact the centre.
         </p>
       )}
       <Dialog
@@ -180,7 +184,7 @@ export function BirdieRenewal({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Renew Birdie membership</DialogTitle>
+            <DialogTitle>{isBirdie ? "Renew Birdie membership" : "Buy Birdie membership"}</DialogTitle>
             <DialogDescription>
               Review your centre’s plan before paying.
             </DialogDescription>
@@ -200,14 +204,14 @@ export function BirdieRenewal({
               </p>
               <p className="text-sm text-muted-foreground">
                 Hours and membership dates are added only after verified
-                payment. A paid invoice is created with your renewal.
+                payment. A paid invoice is created with your purchase.
               </p>
               <Button
                 className="w-full"
                 disabled={busy || awaiting}
                 onClick={renew}
               >
-                {busy ? "Checking payment…" : "Pay and renew"}
+                {busy ? "Checking payment…" : isBirdie ? "Pay and renew" : "Pay and join"}
               </Button>
             </div>
           )}

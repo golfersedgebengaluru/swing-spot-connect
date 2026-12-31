@@ -1,6 +1,8 @@
 # Roadmap
 
-## Birdie online renewal — in progress
+## Birdie online purchase and renewal — in progress
+- [x] Extend Profile purchase to non-Birdie customers and activate category in atomic paid completion
+- [x] 52 focused tests pass for first-time purchase, failed/pending payment, replay and existing renewal; desktop/phone simulated payment checks and live non-Birdie price validation passed without a payment or order
 - [x] Restore online renewal using shared payment completion, catalogue-backed terms and atomic paid invoice handling
 - [x] Configure existing city Birdie catalogue plans for 25 hours / 3 months, editable in General Settings; preserve prices, history and agreed checkout terms
 - [x] Focused tests verify captured payments, saved terms, invoice rollback/recovery, duplicates, cancellation and pending completion; desktop/phone member and admin dialogs checked with simulated payment/access

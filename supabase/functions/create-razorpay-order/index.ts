@@ -238,12 +238,14 @@ serve(async (req) => {
         stashPending = (orderId, gateway) => admin.from("pending_guest_bookings").insert({ ...common, razorpay_order_id: orderId, payment_gateway: gateway, guest_name: guest.name, guest_email: guest.email, guest_phone: guest.phone });
       }
     } else if (order.purpose === "birdie_renewal") {
-      if (!user) return json({ error: "Please sign in to renew" });
+      if (!user) return json({ error: "Please sign in to buy or renew a Birdie membership" });
       const [{ data: product }, { data: profile }] = await Promise.all([
         admin.from("products").select("id,name,city,price,membership_hours,membership_validity_months,member_category_key,item_type,in_stock,gst_rate,hsn_code,sac_code").eq("id",order.product_id).maybeSingle(),
-        admin.from("profiles").select("preferred_city,user_type").eq("user_id",user.id).maybeSingle(),
+        admin.from("profiles").select("preferred_city").eq("user_id",user.id).maybeSingle(),
       ]);
-      if (!profile?.preferred_city || profile.user_type !== "birdie") return json({ error: "Birdie membership and a preferred city are required" });
+      if (!profile?.preferred_city) return json({ error: "Please set your preferred city before buying a Birdie membership" });
+      const { data: category } = await admin.from("member_categories").select("key").eq("key", "birdie").eq("active", true).maybeSingle();
+      if (!category) return json({ error: "Birdie membership is not available. Please contact the centre." });
       if (!product || !product.in_stock || product.item_type !== "service" || product.member_category_key !== "birdie" || product.city !== profile.preferred_city || !product.membership_validity_months || !product.membership_hours) return json({ error: "This city's Birdie plan is not available. Please contact the centre." });
       if (Number(product.price)!==order.expected_price || Number(product.membership_hours)!==order.expected_hours || product.membership_validity_months!==order.expected_months) return json({ error: "The plan has changed. Refresh your profile and review the new terms before paying." });
       city=product.city; amount=Number(product.price);
@@ -254,7 +256,7 @@ serve(async (req) => {
         admin.from("gst_profiles").select("city").eq("city",city).maybeSingle(),
         admin.from("financial_years").select("id").eq("is_active",true).or(`city.eq.${city},city.is.null`).limit(1),
       ]);
-      if (!billing || !years?.length) return json({ error: "The centre needs to complete its invoice settings before online renewal." });
+      if (!billing || !years?.length) return json({ error: "The centre needs to complete its invoice settings before online membership purchases." });
       payer=await memberPayer();
       notes={type:"birdie_renewal",city,label:product.name,user_id:user.id};
       stashPending=(orderId,gateway)=>admin.from("pending_purchases").insert({

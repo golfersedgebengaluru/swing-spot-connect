@@ -58,22 +58,38 @@ beforeEach(() => {
   }));
   mocks.finalize.mockResolvedValue({ status: "completed" });
 });
-async function open() {
+async function open(isBirdie = true) {
+  const action = isBirdie ? "Renew and pay online" : "Buy Birdie membership";
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <BirdieRenewal city="Bengaluru" profileId="profile" />
+      <BirdieRenewal city="Bengaluru" profileId="profile" isBirdie={isBirdie} />
     </QueryClientProvider>,
   );
   await waitFor(() =>
     expect(
-      screen.getByRole("button", { name: "Renew and pay online" }),
+      screen.getByRole("button", { name: action }),
     ).toBeEnabled(),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Renew and pay online" }));
+  fireEvent.click(screen.getByRole("button", { name: action }));
   return qc;
 }
 describe("Birdie renewal payment decisions", () => {
+  it("lets a non-Birdie customer buy through the same verified checkout", async () => {
+    await open(false);
+    fireEvent.click(screen.getByRole("button", { name: "Pay and join" }));
+    await screen.findByText("Membership purchase complete. Your Birdie membership, hours, dates and paid invoice are now recorded.");
+    expect(mocks.invoke).toHaveBeenCalledWith("create-razorpay-order", { body: { purpose: "birdie_renewal", product_id: "plan", expected_price: 30000, expected_hours: 25, expected_months: 3 } });
+    expect(screen.getByRole("button", { name: "Pay and join" })).toBeDisabled();
+  });
+  it("keeps first-time payment disabled while completion is pending", async () => {
+    mocks.finalize.mockResolvedValue({ status: "timeout" });
+    await open(false);
+    fireEvent.click(screen.getByRole("button", { name: "Pay and join" }));
+    await screen.findByText(/Payment is being checked/);
+    expect(screen.getByRole("button", { name: "Pay and join" })).toBeDisabled();
+    expect(screen.queryByText(/Membership purchase complete/)).not.toBeInTheDocument();
+  });
   it("shows three-month terms and asks the server to price the chosen catalogue plan", async () => {
     await open();
     expect(
