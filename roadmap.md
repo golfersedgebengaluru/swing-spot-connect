@@ -1,5 +1,10 @@
 # Roadmap
 
+## Birdie online renewal — awaiting approval
+- [ ] Restore online renewal using shared payment completion, catalogue-backed terms and guaranteed invoice handling after approval
+- [ ] Set new Birdie validity to 3 months, editable by authorized admins; preserve agreed purchase terms and history
+- [ ] Test immediate/delayed payment, duplicates, invoice failure and member/admin screens
+
 ## Bengaluru transactional WhatsApp notifications (31 December)
 - [x] Add opt-in preference, private delivery log, fixed four-template sender, and invoice outbox
 - [x] Reuse booking confirmation and coaching decision paths; add two-hour reminder processing without affecting bookings or email
