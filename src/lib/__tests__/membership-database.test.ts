@@ -46,6 +46,13 @@ beforeAll(async () => {
   await db.exec(`CREATE TABLE payment_gateways(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text,city text,tenant_id uuid,api_key text,api_secret text,is_active boolean,updated_at timestamptz);
     CREATE TABLE pending_bookings(razorpay_order_id text); CREATE TABLE pending_guest_bookings(razorpay_order_id text);`);
   await db.exec(readFileSync("drizzle/migrations/0029_cashfree_checkout_gateway.sql", "utf8").replace(/--> statement-breakpoint/g, ""));
+  await db.exec(`ALTER TABLE pending_purchases ADD COLUMN id uuid DEFAULT gen_random_uuid(), ADD COLUMN user_id uuid, ADD COLUMN package_hours int, ADD COLUMN package_price numeric, ADD COLUMN currency text, ADD COLUMN city text, ADD COLUMN error_message text, ADD COLUMN created_at timestamptz DEFAULT now();
+    ALTER TABLE invoices ALTER COLUMN id SET DEFAULT gen_random_uuid(), ADD COLUMN customer_email text, ADD COLUMN customer_phone text, ADD COLUMN payment_reference text;
+    ALTER TABLE invoice_line_items ALTER COLUMN id SET DEFAULT gen_random_uuid(), ADD COLUMN item_type text, ADD COLUMN hsn_code text, ADD COLUMN sac_code text;
+    ALTER TABLE gst_profiles ADD COLUMN default_service_gst_rate numeric, ADD COLUMN default_sac_code text;
+    ALTER TABLE bookings ADD COLUMN billing_status text;
+    CREATE FUNCTION get_next_invoice_number(text,uuid,text,int) RETURNS text LANGUAGE sql AS $$ SELECT $3||'/'||nextval('doc_seq') $$;`);
+  await db.exec(readFileSync("drizzle/migrations/0077_birdie_online_renewal.sql", "utf8"));
 }, 30000);
 afterAll(async () => { await db?.close(); });
 
@@ -274,5 +281,39 @@ describe("correcting purchased membership dates", () => {
     const id = (await one<any>(`SELECT id FROM memberships`)).id;
     await db.exec(`UPDATE memberships SET status='cancelled', cancelled_on='2026-10-15'`);
     await expect(correction(id)).rejects.toThrow(/Only an active membership/);
+  });
+});
+
+
+describe("Birdie renewal atomic completion", () => {
+  async function start() {
+    await db.query(`INSERT INTO pending_purchases(razorpay_order_id,user_id,package_hours,package_price,package_label,currency,city,status,membership_validity_months,product_snapshot,created_at)
+      VALUES('renewal',$1,25,30000,'Birdie','INR','Bengaluru','pending',3,$2::jsonb,'2026-12-31T10:00:00Z')`,[member,JSON.stringify({id:birdie,name:'Birdie',gst_rate:18,sac_code:'999652'})]);
+  }
+  const finish=()=>db.query(`SELECT complete_hour_purchase($1,1,1,'USD','renewal','pay_renewal','tampered','Chennai') result`,[staff]);
+  it("uses saved terms despite admin edits or supplied arguments and creates one paid invoice",async()=>{
+    await start(); await db.exec(`UPDATE products SET price=40000,membership_validity_months=6,gst_rate=0 WHERE id='${birdie}'`);
+    await finish(); await finish();
+    expect(await balance()).toEqual({purchased:25,used:0});
+    expect(await one(`SELECT user_id,amount::float amount,validity_months,starts_on::text,ends_on::text FROM memberships`)).toEqual({user_id:member,amount:30000,validity_months:3,starts_on:'2026-12-31',ends_on:'2027-03-30'});
+    expect(await one(`SELECT total::float total,amount_paid::float paid,payment_status,subtotal::float net FROM invoices`)).toEqual({total:30000,paid:30000,payment_status:'paid',net:25423.73});
+    expect((await db.query(`SELECT 1 FROM invoices`)).rows).toHaveLength(1);
+    expect((await db.query(`SELECT 1 FROM hours_transactions`)).rows).toHaveLength(1);
+  });
+  it("rolls back all credits when invoice settings are missing and recovers once repaired",async()=>{
+    await start(); await db.exec(`DELETE FROM financial_years`);
+    await expect(finish()).rejects.toThrow(/invoice could not be generated/);
+    expect(await balance()).toBeUndefined();
+    expect((await db.query(`SELECT 1 FROM revenue_transactions`)).rows).toHaveLength(0);
+    expect((await db.query(`SELECT 1 FROM memberships`)).rows).toHaveLength(0);
+    expect(await one(`SELECT status FROM pending_purchases`)).toEqual({status:'pending'});
+    await db.exec(`INSERT INTO financial_years VALUES('${fy}',true,'Bengaluru')`);await finish();
+    expect(await balance()).toEqual({purchased:25,used:0});
+  });
+  it("rejects missing or reused payment references without crediting",async()=>{
+    await start(); await expect(db.query(`SELECT complete_birdie_renewal('renewal','')`)).rejects.toThrow(/reference missing/);
+    await db.exec(`INSERT INTO revenue_transactions(gateway_payment_ref) VALUES('pay_renewal')`);
+    await expect(finish()).rejects.toThrow(/already used/);
+    expect(await balance()).toBeUndefined();
   });
 });

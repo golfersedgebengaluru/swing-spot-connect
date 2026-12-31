@@ -1,0 +1,223 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useCustomerMemberships } from "@/hooks/useMemberships";
+import { useAuth } from "@/contexts/AuthContext";
+import { formatPrice } from "@/lib/currencies";
+import {
+  payForOrder,
+  PAYMENT_CANCELLED,
+  type CheckoutOrder,
+} from "@/lib/online-checkout";
+import { waitForPaymentFinalization } from "@/hooks/usePaymentFinalization";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+
+export function BirdieRenewal({
+  city,
+  profileId,
+}: {
+  city: string | null;
+  profileId: string;
+}) {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [awaiting, setAwaiting] = useState(false);
+  const { data: terms } = useCustomerMemberships([user?.id, profileId]);
+  const latest = terms?.find(
+    (t) => t.product_id && t.label.toLowerCase().includes("birdie"),
+  );
+  const {
+    data: plan,
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: ["products", "birdie-renewal", city],
+    enabled: !!city,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("products_public")
+        .select("id,name,price,membership_hours,membership_validity_months")
+        .eq("city", city)
+        .eq("member_category_key", "birdie")
+        .eq("item_type", "service")
+        .eq("in_stock", true)
+        .order("id");
+      if (error) throw error;
+      if (
+        data?.length !== 1 ||
+        !data[0].membership_hours ||
+        !data[0].membership_validity_months
+      )
+        throw new Error(
+          "Please contact the centre to configure its Birdie plan.",
+        );
+      const { data: bays, error: bayError } = await supabase
+        .from("bays")
+        .select("currency")
+        .eq("city", city)
+        .eq("is_active", true)
+        .order("id")
+        .limit(1);
+      if (bayError) throw bayError;
+      return { ...data[0], currency: bays?.[0]?.currency || "INR" };
+    },
+  });
+  const renew = async () => {
+    if (!plan || !user || busy || awaiting) return;
+    setBusy(true);
+    setMessage("");
+    let paid = false;
+    try {
+      const { data: order, error } = await supabase.functions.invoke(
+        "create-razorpay-order",
+        {
+          body: {
+            purpose: "birdie_renewal",
+            product_id: plan.id,
+            expected_price: Number(plan.price),
+            expected_hours: Number(plan.membership_hours),
+            expected_months: plan.membership_validity_months,
+          },
+        },
+      );
+      if (error || order?.error || !order?.order_id)
+        throw new Error(
+          order?.error || error?.message || "Could not start renewal",
+        );
+      await payForOrder(order as CheckoutOrder, {
+        description: plan.name,
+        prefill: { email: user.email },
+      });
+      paid = true;
+      // The gateway is verified server-side; popup success never credits hours.
+      await supabase.functions.invoke("confirm-hour-purchase", {
+        body: { razorpay_order_id: order.order_id },
+      });
+      const result = await waitForPaymentFinalization(
+        "pending_purchases",
+        order.order_id,
+      );
+      if (result.status !== "completed") {
+        setAwaiting(true);
+        setMessage(
+          "Payment is being checked. Your renewal will complete automatically after verification. Please do not pay again; check your profile or contact the centre.",
+        );
+        return;
+      }
+      for (const key of [
+        "memberships",
+        "member_hours",
+        "hours_transactions",
+        "user_hours_balance",
+        "user_profile",
+        "invoices",
+      ])
+        await qc.invalidateQueries({ queryKey: [key] });
+      setMessage(
+        "Renewal complete. Your hours, membership dates and paid invoice are now recorded.",
+      );
+      setAwaiting(true);
+    } catch (e) {
+      const text = e instanceof Error ? e.message : "Unable to renew";
+      if (paid) {
+        setAwaiting(true);
+        setMessage(
+          "Payment is being checked. Please do not pay again; check your profile or contact the centre.",
+        );
+      } else
+        setMessage(
+          text === PAYMENT_CANCELLED
+            ? "Payment window closed. No renewal has been confirmed. If your bank shows a debit, check with the centre before paying again."
+            : text,
+        );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-2 space-y-2">
+      {latest && (
+        <p className="text-xs text-muted-foreground">
+          Latest term: {latest.starts_on} to {latest.ends_on} · {latest.status}
+        </p>
+      )}
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={isLoading || !plan || awaiting}
+        onClick={() => {
+          setMessage("");
+          setOpen(true);
+        }}
+      >
+        Renew and pay online
+      </Button>
+      {!city && (
+        <p className="text-xs text-muted-foreground">
+          Set your preferred city to renew.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-xs text-muted-foreground">
+          Online renewal is unavailable. Please contact the centre.
+        </p>
+      )}
+      <Dialog
+        open={open}
+        onOpenChange={(v) => {
+          if (!busy) setOpen(v);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Renew Birdie membership</DialogTitle>
+            <DialogDescription>
+              Review your centre’s plan before paying.
+            </DialogDescription>
+          </DialogHeader>
+          {plan && (
+            <div className="space-y-3">
+              <p>
+                {plan.name} · {city}
+              </p>
+              <p className="font-semibold">
+                {formatPrice(Number(plan.price), plan.currency)} incl.
+                applicable GST
+              </p>
+              <p>
+                {plan.membership_hours} hours · Valid for{" "}
+                {plan.membership_validity_months} months from the sale date
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Hours and membership dates are added only after verified
+                payment. A paid invoice is created with your renewal.
+              </p>
+              <Button
+                className="w-full"
+                disabled={busy || awaiting}
+                onClick={renew}
+              >
+                {busy ? "Checking payment…" : "Pay and renew"}
+              </Button>
+            </div>
+          )}
+          {message && (
+            <p role="status" className="text-sm">
+              {message}
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

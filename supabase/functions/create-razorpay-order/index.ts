@@ -52,8 +52,13 @@ const HourPackageOrder = Coupon.extend({
   package_id: z.string().uuid(),
 });
 
+const BirdieRenewal = z.object({
+  purpose: z.literal("birdie_renewal"), product_id: z.string().uuid(),
+  expected_price: z.number().positive(), expected_hours: z.number().int().positive(),
+  expected_months: z.number().int().min(1).max(60),
+});
 const ReleaseCredit = z.object({ purpose: z.literal("release_credit"), request_id: z.string().uuid() });
-const OrderSchema = z.discriminatedUnion("purpose", [BookingOrder, HourPackageOrder, ReleaseCredit]);
+const OrderSchema = z.discriminatedUnion("purpose", [BookingOrder, HourPackageOrder, BirdieRenewal, ReleaseCredit]);
 
 // Errors are returned with 200 so the browser can show the message (project convention).
 const json = (payload: unknown, _status = 200) =>
@@ -110,7 +115,7 @@ serve(async (req) => {
     }
 
     const applyCoupon = async (total: number) => {
-      if (!order.coupon_code) return 0;
+      if (!("coupon_code" in order) || !order.coupon_code) return 0;
       const { data, error } = await admin.rpc("validate_coupon", {
         p_code: order.coupon_code,
         p_user_id: user?.id ?? null,
@@ -232,6 +237,31 @@ serve(async (req) => {
         payer = { userId: null, name: guest.name, email: guest.email, phone: guest.phone };
         stashPending = (orderId, gateway) => admin.from("pending_guest_bookings").insert({ ...common, razorpay_order_id: orderId, payment_gateway: gateway, guest_name: guest.name, guest_email: guest.email, guest_phone: guest.phone });
       }
+    } else if (order.purpose === "birdie_renewal") {
+      if (!user) return json({ error: "Please sign in to renew" });
+      const [{ data: product }, { data: profile }] = await Promise.all([
+        admin.from("products").select("id,name,city,price,membership_hours,membership_validity_months,member_category_key,item_type,in_stock,gst_rate,hsn_code,sac_code").eq("id",order.product_id).maybeSingle(),
+        admin.from("profiles").select("preferred_city,user_type").eq("user_id",user.id).maybeSingle(),
+      ]);
+      if (!profile?.preferred_city || profile.user_type !== "birdie") return json({ error: "Birdie membership and a preferred city are required" });
+      if (!product || !product.in_stock || product.item_type !== "service" || product.member_category_key !== "birdie" || product.city !== profile.preferred_city || !product.membership_validity_months || !product.membership_hours) return json({ error: "This city's Birdie plan is not available. Please contact the centre." });
+      if (Number(product.price)!==order.expected_price || Number(product.membership_hours)!==order.expected_hours || product.membership_validity_months!==order.expected_months) return json({ error: "The plan has changed. Refresh your profile and review the new terms before paying." });
+      city=product.city; amount=Number(product.price);
+      const { data: bay } = await admin.from("bays").select("currency").eq("city",city).eq("is_active",true).order("id").limit(1).maybeSingle();
+      if (!bay) return json({ error: "This centre is not available" });
+      currency=bay.currency || "INR";
+      const [{ data: billing }, { data: years }] = await Promise.all([
+        admin.from("gst_profiles").select("city").eq("city",city).maybeSingle(),
+        admin.from("financial_years").select("id").eq("is_active",true).or(`city.eq.${city},city.is.null`).limit(1),
+      ]);
+      if (!billing || !years?.length) return json({ error: "The centre needs to complete its invoice settings before online renewal." });
+      payer=await memberPayer();
+      notes={type:"birdie_renewal",city,label:product.name,user_id:user.id};
+      stashPending=(orderId,gateway)=>admin.from("pending_purchases").insert({
+        user_id:user.id,razorpay_order_id:orderId,payment_gateway:gateway,package_hours:product.membership_hours,
+        package_price:amount,package_label:product.name,currency,city,status:"pending",
+        membership_validity_months:product.membership_validity_months,product_snapshot:product,
+      });
     } else {
       if (!user) return json({ error: "Please sign in to buy hours" }, 401);
       const [{ data: pkg }, { data: profile }] = await Promise.all([
@@ -295,7 +325,7 @@ serve(async (req) => {
         note: Object.values(notes).filter(Boolean).join(" · "),
         tags: { city, purpose: order.purpose },
         notifyUrl: `${supabaseUrl}/functions/v1/cashfree-webhook`,
-        returnUrl: returnUrlFor(req.headers.get("origin"), order.purpose === "booking" ? "/book" : "/dashboard"),
+        returnUrl: returnUrlFor(req.headers.get("origin"), order.purpose === "booking" ? "/book" : order.purpose === "birdie_renewal" ? "/profile" : "/dashboard"),
         // Cashfree's shortest allowed expiry; a payment after the slot hold ends is refunded if the slot is gone.
         expiresAt: new Date(Date.now() + 16 * 60_000).toISOString(),
       });

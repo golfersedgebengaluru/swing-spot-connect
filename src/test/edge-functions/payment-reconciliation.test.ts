@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { hasValidReconcileSecret } from "../../../supabase/functions/_shared/reconcile-auth";
 
+const purchaseFinalizeSrc = readFileSync(resolve(__dirname,"../../../supabase/functions/_shared/checkout-finalize.ts"),"utf-8");
 const webhookSrc = readFileSync(
   resolve(__dirname, "../../../supabase/functions/razorpay-webhook/index.ts"),
   "utf-8",
@@ -86,7 +87,7 @@ describe("razorpay-webhook signature & reconciliation wiring", () => {
   });
 
   it("logs failures from every remaining database update", () => {
-    expect(webhookSrc).toMatch(/pendingPurchaseUpdateError[\s\S]{0,300}console\.error/);
+    expect(purchaseFinalizeSrc).toMatch(/updateError[\s\S]{0,300}console\.error/);
     expect(webhookSrc).toMatch(/pendingGuestUpdateError[\s\S]{0,300}console\.error/);
     expect(webhookSrc).toMatch(/pendingLegacyErrorUpdateError[\s\S]{0,300}console\.error/);
     expect(webhookSrc).toMatch(/pendingLegacyCompleteUpdateError[\s\S]{0,300}console\.error/);
@@ -146,8 +147,9 @@ describe("reconcile-pending-payments cron job", () => {
     expect(reconcilerSrc).toMatch(/action:\s*"guest_booking"/);
   });
 
-  it("finalizes hour purchases via complete_hour_purchase RPC", () => {
-    expect(reconcilerSrc).toMatch(/complete_hour_purchase/);
+  it("finalizes hour purchases through the shared RPC path", () => {
+    expect(reconcilerSrc).toMatch(/finalizePaidCheckout\(/);
+    expect(purchaseFinalizeSrc).toMatch(/rpc\("complete_hour_purchase"/);
   });
 
   it("finalizes legacy team registration on captured payment (via shared resolver)", () => {
@@ -318,13 +320,16 @@ describe("complete_hour_purchase RPC is idempotent", () => {
   // hours even when Razorpay fires the same payment twice.
   it("confirm-hour-purchase still uses the RPC (browser path)", () => {
     const src = _rf(_rs(__dirname, "../../../supabase/functions/confirm-hour-purchase/index.ts"), "utf-8");
-    expect(src).toMatch(/complete_hour_purchase/);
+    expect(src).toMatch(/finalizePaidCheckout\(/);
+    expect(purchaseFinalizeSrc).toMatch(/rpc\("complete_hour_purchase"/);
   });
   it("razorpay-webhook still uses the RPC (webhook path)", () => {
-    expect(webhookSrc).toMatch(/complete_hour_purchase/);
+    expect(webhookSrc).toMatch(/finalizePaidCheckout\(/);
+    expect(purchaseFinalizeSrc).toMatch(/rpc\("complete_hour_purchase"/);
   });
   it("reconciler still uses the RPC (cron path)", () => {
-    expect(reconcilerSrc).toMatch(/complete_hour_purchase/);
+    expect(reconcilerSrc).toMatch(/finalizePaidCheckout\(/);
+    expect(purchaseFinalizeSrc).toMatch(/rpc\("complete_hour_purchase"/);
   });
 });
 

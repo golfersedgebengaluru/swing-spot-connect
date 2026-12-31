@@ -1,3 +1,4 @@
+import { BirdieRenewal } from "@/components/BirdieRenewal";
 import { useMemberCategories } from "@/hooks/useMemberCategories";
 import { useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";
@@ -202,6 +203,7 @@ export default function Profile() {
                       <p className="font-medium text-foreground mt-1 capitalize">
                         {memberCategories?.find(c => c.key === (profile?.user_type || "registered"))?.name || profile?.user_type || "Registered"}
                       </p>
+                      {profile?.user_type === "birdie" && <BirdieRenewal city={profile.preferred_city} profileId={profile.id} />}
                       {(profile as any)?.extended_hours_access && (
                         <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary">
                           <Clock className="h-3 w-3" /> Extended hours access

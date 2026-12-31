@@ -5625,6 +5625,7 @@ export type Database = {
           package_label: string
           package_price: number
           payment_gateway: string
+          product_snapshot: Json | null
           razorpay_order_id: string
           revenue_transaction_id: string | null
           status: string
@@ -5644,6 +5645,7 @@ export type Database = {
           package_label?: string
           package_price: number
           payment_gateway?: string
+          product_snapshot?: Json | null
           razorpay_order_id: string
           revenue_transaction_id?: string | null
           status?: string
@@ -5662,6 +5664,7 @@ export type Database = {
           package_label?: string
           package_price?: number
           payment_gateway?: string
+          product_snapshot?: Json | null
           razorpay_order_id?: string
           revenue_transaction_id?: string | null
           status?: string
@@ -7832,6 +7835,10 @@ export type Database = {
           p_state: string
         }
         Returns: number
+      }
+      complete_birdie_renewal: {
+        Args: { p_order_id: string; p_payment_id: string }
+        Returns: Json
       }
       complete_customer_refund: {
         Args: { p_method: string; p_reference: string; p_request: string }

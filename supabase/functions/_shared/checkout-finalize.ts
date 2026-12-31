@@ -4,6 +4,7 @@
 // step is idempotent, so alerts, the confirm step and the cron reconciler can
 // race on the same order safely.
 
+import { verifiedPurchasePayment } from "./purchase-payment.ts";
 import { asCheckoutGateway, type CheckoutGatewayName } from "./gateway-credentials.ts";
 
 export const RECOVERABLE_STATUSES = ["pending", "failed", "webhook_error", "error", "signature_failed"];
@@ -64,6 +65,10 @@ export async function finalizePaidCheckout(
   const { row, table } = pending;
   if (!RECOVERABLE_STATUSES.includes(row.status)) return { status: "already_done" };
   const orderId = row.razorpay_order_id as string;
+  if (table === "pending_purchases") {
+    try { paymentId = await verifiedPurchasePayment(admin, pending, paymentId, fetchImpl); }
+    catch (err) { return { status: "error", error: (err as Error).message }; }
+  }
   // Payment refs are unique in the revenue ledger; a placeholder could collide
   // with another order, so wait for the real one (the next alert or check has it).
   if (!paymentId) return { status: "error", error: "payment reference missing" };

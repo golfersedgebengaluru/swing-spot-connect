@@ -149,6 +149,7 @@ function fakeAdmin(rpcResult: { data?: unknown; error?: { message: string } | nu
     writes,
     rpcs,
     from: (table: string) => ({
+      select: () => {const q={eq:()=>q,is:()=>q,maybeSingle:async()=>({data:{id:"c",name:"cashfree",api_key:"test",api_secret:"test"}})};return q;},
       update: (values: unknown) => ({ eq: async () => { writes.push({ table, op: "update", values }); return { error: null }; } }),
       insert: async (values: unknown) => { writes.push({ table, op: "insert", values }); return { error: null }; },
     }),
@@ -216,13 +217,14 @@ describe("finishing a paid Cashfree checkout", () => {
       table: "pending_purchases", city: "Chennai", gateway: "cashfree",
       row: { id: "p2", status: "pending", razorpay_order_id: "cf_b", user_id: "u", package_hours: 10, package_price: 5000, currency: "INR", city: "Chennai" },
     };
+    const fetchImpl:typeof fetch=async(url)=>jsonResponse(String(url).endsWith('/payments') ? [{cf_payment_id:555,payment_status:'SUCCESS'}] : {order_status:'PAID',order_amount:5000,order_currency:'INR'});
     const first = fakeAdmin({ data: { already_completed: false }, error: null });
-    expect(await finalizePaidCheckout({ admin: first, supabaseUrl: "x", serviceKey: "s" }, pending, "555")).toEqual({ status: "finalized" });
+    expect(await finalizePaidCheckout({ admin: first, supabaseUrl: "x", serviceKey: "s", fetchImpl }, pending, "555")).toEqual({ status: "finalized" });
     expect(first.rpcs[0]).toMatchObject({ name: "complete_hour_purchase", args: { p_order_id: "cf_b", p_payment_id: "555", p_hours: 10 } });
     expect(first.writes.filter((w) => w.table === "notifications")).toHaveLength(1);
 
     const repeat = fakeAdmin({ data: { already_completed: true }, error: null });
-    expect(await finalizePaidCheckout({ admin: repeat, supabaseUrl: "x", serviceKey: "s" }, pending, "555")).toEqual({ status: "already_done" });
+    expect(await finalizePaidCheckout({ admin: repeat, supabaseUrl: "x", serviceKey: "s", fetchImpl }, pending, "555")).toEqual({ status: "already_done" });
     expect(repeat.writes.filter((w) => w.table === "notifications")).toHaveLength(0);
   });
 });

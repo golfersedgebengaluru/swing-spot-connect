@@ -1,9 +1,11 @@
 # Roadmap
 
-## Birdie online renewal — awaiting approval
-- [ ] Restore online renewal using shared payment completion, catalogue-backed terms and guaranteed invoice handling after approval
-- [ ] Set new Birdie validity to 3 months, editable by authorized admins; preserve agreed purchase terms and history
-- [ ] Test immediate/delayed payment, duplicates, invoice failure and member/admin screens
+## Birdie online renewal — in progress
+- [x] Restore online renewal using shared payment completion, catalogue-backed terms and atomic paid invoice handling
+- [x] Configure existing city Birdie catalogue plans for 25 hours / 3 months, editable in General Settings; preserve prices, history and agreed checkout terms
+- [x] Focused tests verify captured payments, saved terms, invoice rollback/recovery, duplicates, cancellation and pending completion; desktop/phone member and admin dialogs checked with simulated payment/access
+- [x] All 179 test files / 1,601 tests pass; latest application check is clean; completion permissions and unchanged city prices verified live; six payment functions deployed
+- [ ] Owner-led real gateway payment and authorized admin save remain unverified; updated member screen needs publishing
 
 ## Bengaluru transactional WhatsApp notifications (31 December)
 - [x] Add opt-in preference, private delivery log, fixed four-template sender, and invoice outbox

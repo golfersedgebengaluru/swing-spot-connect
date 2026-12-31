@@ -6,6 +6,7 @@
 // (or marks failed) accordingly. This protects against browser-side handler
 // failures AND missing/late Razorpay webhooks.
 
+import { finalizePaidCheckout } from "../_shared/checkout-finalize.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { finalizeLegacyTeamRegistration, resolveOrCreateLegacyRegistration } from "../_shared/legacy-league-finalize.ts";
 import { finalizeQcEntry } from "../_shared/qc-finalize.ts";
@@ -316,21 +317,10 @@ Deno.serve(async (req) => {
         summary.hour_purchases.still_pending++;
         continue;
       }
-      const { error: rpcErr } = await admin.rpc("complete_hour_purchase", {
-        p_user_id: row.user_id,
-        p_hours: row.package_hours,
-        p_amount: row.package_price,
-        p_currency: row.currency,
-        p_order_id: row.razorpay_order_id,
-        p_payment_id: payment?.id ?? "cron_reconciled",
-        p_description: `Purchased ${row.package_hours}h package (cron-reconciled)`,
-        p_city: row.city,
-      });
-      if (rpcErr) {
-        summary.hour_purchases.errors.push(`${row.razorpay_order_id}: ${rpcErr.message}`);
-      } else {
-        summary.hour_purchases.finalized++;
-      }
+      const result = await finalizePaidCheckout({admin,supabaseUrl,serviceKey},
+        {table:"pending_purchases",row,city:row.city,gateway:asCheckoutGateway(row.payment_gateway)},payment?.id ?? null);
+      if (result.status === "error") summary.hour_purchases.errors.push(`${row.razorpay_order_id}: ${result.error}`);
+      else summary.hour_purchases.finalized++;
     } catch (e) {
       summary.hour_purchases.errors.push(`${row.razorpay_order_id}: ${(e as Error).message}`);
     }

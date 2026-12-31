@@ -540,6 +540,13 @@
       "when": 1798683957857,
       "tag": "0076_lock_down_whatsapp_notification_log",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798712421538,
+      "tag": "0077_birdie_online_renewal",
+      "breakpoints": true
     }
   ]
 }

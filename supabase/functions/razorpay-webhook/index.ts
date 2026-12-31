@@ -4,7 +4,7 @@ import {
   resolveOrCreateLegacyRegistration,
 } from "../_shared/legacy-league-finalize.ts";
 import { finalizeQcEntry } from "../_shared/qc-finalize.ts";
-import { slotRefundRecorded } from "../_shared/checkout-finalize.ts";
+import { finalizePaidCheckout, slotRefundRecorded } from "../_shared/checkout-finalize.ts";
 
 // Razorpay webhook handler.
 // Verifies the HMAC-SHA256 signature using the webhook secret stored per-city
@@ -267,36 +267,9 @@ Deno.serve(async (req) => {
     if (pendingPurchase) {
       console.log(`Webhook reconciling hour purchase for order ${razorpayOrderId} (prev status=${pendingPurchase.status})`);
       try {
-        const description = `Purchased ${pendingPurchase.package_hours}h package (₹${pendingPurchase.package_price})`;
-        const { error: rpcErr } = await adminClient.rpc("complete_hour_purchase", {
-          p_user_id: pendingPurchase.user_id,
-          p_hours: pendingPurchase.package_hours,
-          p_amount: pendingPurchase.package_price,
-          p_currency: pendingPurchase.currency,
-          p_order_id: razorpayOrderId,
-          p_payment_id: razorpayPaymentId || "webhook_reconciled",
-          p_description: description,
-          p_city: pendingPurchase.city,
-        });
-
-        if (rpcErr) {
-          console.error("Webhook complete_hour_purchase failed:", rpcErr.message);
-          const { error: pendingPurchaseUpdateError } = await adminClient.from("pending_purchases").update({
-            status: "webhook_error",
-            error_message: rpcErr.message,
-          }).eq("id", pendingPurchase.id);
-          if (pendingPurchaseUpdateError) {
-            console.error("[razorpay-webhook] failed to mark pending purchase as webhook_error:", pendingPurchaseUpdateError.message);
-          }
-        } else {
-          console.log(`Webhook successfully reconciled purchase for user ${pendingPurchase.user_id}`);
-          await adminClient.from("notifications").insert({
-            user_id: pendingPurchase.user_id,
-            title: "✅ Hours Credited",
-            message: `${pendingPurchase.package_hours} hours have been added to your balance.`,
-            type: "purchase",
-          });
-        }
+        const result = await finalizePaidCheckout({admin:adminClient,supabaseUrl,serviceKey},
+          {table:"pending_purchases",row:pendingPurchase,city:pendingPurchase.city,gateway:"razorpay"},razorpayPaymentId || null);
+        if(result.status==="error") console.error("Webhook purchase completion:",result.error);
       } catch (reconcileErr) {
         console.error("Webhook reconciliation error:", (reconcileErr as Error).message);
       }
