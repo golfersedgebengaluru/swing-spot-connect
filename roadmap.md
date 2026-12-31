@@ -1,5 +1,10 @@
 # Roadmap
 
+## Bengaluru transactional WhatsApp notifications (31 December)
+- [x] Add opt-in preference, private delivery log, fixed four-template sender, and invoice outbox
+- [x] Reuse booking confirmation and coaching decision paths; add two-hour reminder processing without affecting bookings or email
+- [x] Deploy, schedule, test consent/deduplication/routing and all four templates without customer sends
+
 ## Consolidated member record and Member since (22 December)
 - [x] Reuse profile editor, coach/corporate/access tools and Finance in Member360; preserve customer-menu actions and return filters
 - [x] Add staff-only editable original joining date, derived-history fallback and distinct existing membership validity

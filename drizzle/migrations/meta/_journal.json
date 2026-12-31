@@ -526,6 +526,20 @@
       "when": 1798612477298,
       "tag": "0074_booking_rate_day_type_server_read",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798683713578,
+      "tag": "0075_whatsapp_transactional_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798683957857,
+      "tag": "0076_lock_down_whatsapp_notification_log",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,9 @@ export interface EmailPreferences {
   points_earned: boolean;
   points_redeemed: boolean;
   league_updates: boolean;
+  whatsapp_notifications: boolean;
+  whatsapp_consent_at: string | null;
+  whatsapp_consent_phone: string | null;
 }
 
 export function useEmailPreferences() {
@@ -45,11 +48,14 @@ export function useUpdateEmailPreferences() {
   const { user } = useAuth();
   return useMutation({
     mutationFn: async (updates: Partial<EmailPreferences>) => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("email_preferences")
         .update(updates)
-        .eq("user_id", user!.id);
+        .eq("user_id", user!.id)
+        .select("user_id")
+        .single();
       if (error) throw error;
+      if (!data) throw new Error("Notification preference could not be saved");
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["email_preferences", user?.id] });

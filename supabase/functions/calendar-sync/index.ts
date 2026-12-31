@@ -12,6 +12,7 @@ import {
   sendBookingConfirmedNotifications,
   type BookingNotificationHelpers,
 } from "../_shared/booking-notifications.ts";
+import { sendWhatsAppNotification } from "../_shared/whatsapp-sender.ts";
 import { recordRefund } from "../_shared/revenue-ledger.ts";
 import { enrichBookingTimezones } from "./booking-timezones.ts";
 import { cancelPaidBooking } from "./atomic-cancellation.ts";
@@ -1074,7 +1075,7 @@ Deno.serve(async (req) => {
                 const token = sak ? await getAccessToken(JSON.parse(sak)) : null;
                 if (token) await refreshBookingHeadcount(admin, token, booking.parent_booking_id);
               }
-              await sendBookingConfirmedNotifications(admin, { userId: booking.user_id, city: booking.city, bayLabel: params.bay_name || booking.city, isCoaching: booking.session_type === "coaching", dateLabel: formatDate(booking.start_time, timeZone), timeLabel: formatTimeRange(booking.start_time, booking.end_time, timeZone), dateTimeLabel: formatDateTime(booking.start_time, timeZone), duration: `${booking.duration_minutes / 60}h`, hoursRemaining: "N/A (paid using credit)", memberNameFallback: params.guest_name || "A member", paymentMethod: params.gateway_name }, bookingNotifyHelpers);
+              await sendBookingConfirmedNotifications(admin, { bookingId: booking.id, userId: booking.user_id, city: booking.city, bayLabel: params.bay_name || booking.city, isCoaching: booking.session_type === "coaching", dateLabel: formatDate(booking.start_time, timeZone), timeLabel: formatTimeRange(booking.start_time, booking.end_time, timeZone), dateTimeLabel: formatDateTime(booking.start_time, timeZone), duration: `${booking.duration_minutes / 60}h`, hoursRemaining: "N/A (paid using credit)", memberNameFallback: params.guest_name || "A member", paymentMethod: params.gateway_name }, bookingNotifyHelpers);
             } catch (error) { console.error("Staff credit booking confirmed; calendar/notification follow-up failed:", (error as Error).message); }
           }
           return new Response(JSON.stringify(result), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -1735,6 +1736,7 @@ Deno.serve(async (req) => {
         await sendBookingConfirmedNotifications(
           adminClient,
           {
+            bookingId: booking.id,
             userId: row.user_id,
             city: row.city,
             bayLabel,
@@ -2329,6 +2331,7 @@ Deno.serve(async (req) => {
         await sendBookingConfirmedNotifications(
           adminClient,
           {
+            bookingId: booking.id,
             userId: bookingUserId,
             city,
             bayLabel,
@@ -2364,6 +2367,7 @@ Deno.serve(async (req) => {
         await sendBookingConfirmedNotifications(
           adminClient,
           {
+            bookingId: booking.id,
             userId: bookingUserId,
             city,
             bayLabel,
@@ -2591,6 +2595,11 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.error("Failed to send approval email:", (e as Error).message);
       }
+      try {
+        await sendWhatsAppNotification("coaching_status_update", booking_id);
+      } catch (e) {
+        console.error("Failed to send coaching approval WhatsApp:", (e as Error).message);
+      }
 
       const headcountWarning = await refreshParentHeadcount(adminClient, accessToken, booking.parent_booking_id);
       return new Response(JSON.stringify({ success: true, calendar_warning: headcountWarning }), {
@@ -2690,6 +2699,11 @@ Deno.serve(async (req) => {
         });
       } catch (e) {
         console.error("Failed to send rejection email:", (e as Error).message);
+      }
+      try {
+        await sendWhatsAppNotification("coaching_status_update", booking_id);
+      } catch (e) {
+        console.error("Failed to send coaching rejection WhatsApp:", (e as Error).message);
       }
 
       const headcountWarning = await refreshParentHeadcount(adminClient, accessToken, booking.parent_booking_id);

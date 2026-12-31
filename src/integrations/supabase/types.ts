@@ -1882,6 +1882,9 @@ export type Database = {
           points_redeemed: boolean
           updated_at: string
           user_id: string
+          whatsapp_consent_at: string | null
+          whatsapp_consent_phone: string | null
+          whatsapp_notifications: boolean
         }
         ComputedFields: never
         Insert: {
@@ -1895,6 +1898,9 @@ export type Database = {
           points_redeemed?: boolean
           updated_at?: string
           user_id: string
+          whatsapp_consent_at?: string | null
+          whatsapp_consent_phone?: string | null
+          whatsapp_notifications?: boolean
         }
         Update: {
           booking_cancelled?: boolean
@@ -1907,6 +1913,9 @@ export type Database = {
           points_redeemed?: boolean
           updated_at?: string
           user_id?: string
+          whatsapp_consent_at?: string | null
+          whatsapp_consent_phone?: string | null
+          whatsapp_notifications?: boolean
         }
         Relationships: []
       }
@@ -6921,6 +6930,58 @@ export type Database = {
           notes?: string | null
           phone?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      whatsapp_notifications: {
+        Row: {
+          city: string | null
+          created_at: string
+          dedupe_key: string
+          entity_id: string | null
+          error: string | null
+          event_type: string
+          id: string
+          provider_message_id: string | null
+          recipient: string | null
+          sent_at: string | null
+          status: string
+          template: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          city?: string | null
+          created_at?: string
+          dedupe_key: string
+          entity_id?: string | null
+          error?: string | null
+          event_type: string
+          id?: string
+          provider_message_id?: string | null
+          recipient?: string | null
+          sent_at?: string | null
+          status?: string
+          template: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          city?: string | null
+          created_at?: string
+          dedupe_key?: string
+          entity_id?: string | null
+          error?: string | null
+          event_type?: string
+          id?: string
+          provider_message_id?: string | null
+          recipient?: string | null
+          sent_at?: string | null
+          status?: string
+          template?: string
+          updated_at?: string
+          user_id?: string | null
         }
         Relationships: []
       }

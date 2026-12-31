@@ -8,8 +8,10 @@ import {
 
 function makeHelpers(overrides: Partial<BookingNotificationHelpers> = {}) {
   const sendEmail = vi.fn().mockResolvedValue(undefined);
+  const sendWhatsApp = vi.fn().mockResolvedValue({ success: true });
   const helpers: BookingNotificationHelpers = {
     sendEmail,
+    sendWhatsApp,
     resolveDisplayName: vi.fn().mockResolvedValue("Veena V"),
     getAdminIds: vi.fn().mockResolvedValue(["admin-1", "admin-2"]),
     notifyAdminsInApp: vi.fn().mockResolvedValue(undefined),
@@ -20,6 +22,7 @@ function makeHelpers(overrides: Partial<BookingNotificationHelpers> = {}) {
 }
 
 const baseInput = {
+  bookingId: "booking-1",
   userId: "user-1",
   city: "Bengaluru",
   bayLabel: "Bay 1",
@@ -92,6 +95,20 @@ describe("sendBookingConfirmedNotifications", () => {
     await sendBookingConfirmedNotifications({}, { ...baseInput, isCoaching: true }, helpers);
     const data = (helpers.notifyAdminsByEmail as any).mock.calls[0][4];
     expect(data.session_type).toBe("coaching");
+  });
+
+  it("sends the fixed booking confirmation WhatsApp event", async () => {
+    const helpers = makeHelpers();
+    await sendBookingConfirmedNotifications({}, baseInput, helpers);
+    expect(helpers.sendWhatsApp).toHaveBeenCalledWith("booking_confirmation", "booking-1");
+  });
+
+  it("keeps email and admin notifications successful when WhatsApp fails", async () => {
+    const helpers = makeHelpers({ sendWhatsApp: vi.fn().mockRejectedValue(new Error("Meta unavailable")) });
+    const res = await sendBookingConfirmedNotifications({}, baseInput, helpers);
+    expect(res.memberEmailSent).toBe(true);
+    expect(res.adminsNotified).toBe(true);
+    expect(res.errors[0]).toContain("Meta unavailable");
   });
 
   it("still notifies admins when the member email fails", async () => {

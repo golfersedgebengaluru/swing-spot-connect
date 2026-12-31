@@ -27,9 +27,9 @@ describe("email failure reporting", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "provider unavailable" }), { status })));
     const adminEmail = vi.fn().mockResolvedValue(undefined);
     const result = await sendBookingConfirmedNotifications({}, {
-      userId: "u", city: "Bengaluru", bayLabel: "Bay 1", isCoaching: false,
+      bookingId: "booking-1", userId: "u", city: "Bengaluru", bayLabel: "Bay 1", isCoaching: false,
       dateLabel: "Sunday", timeLabel: "12:00", dateTimeLabel: "Sunday 12:00", duration: "1h", hoursRemaining: "1",
-    }, { resolveDisplayName: async () => "Member", getAdminIds: async () => ["a"], notifyAdminsInApp: async () => {}, notifyAdminsByEmail: adminEmail });
+    }, { resolveDisplayName: async () => "Member", getAdminIds: async () => ["a"], notifyAdminsInApp: async () => {}, notifyAdminsByEmail: adminEmail, sendWhatsApp: async () => ({ success: true }) });
     expect(result.memberEmailSent).toBe(false);
     expect(result.adminsNotified).toBe(true);
     expect(adminEmail).toHaveBeenCalledTimes(1);

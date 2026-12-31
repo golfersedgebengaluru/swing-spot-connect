@@ -1,4 +1,5 @@
 // Shared booking notification logic.
+import { sendWhatsAppNotification } from "./whatsapp-sender.ts";
 //
 // Both booking-creation paths in calendar-sync must notify identically:
 //   1. `create_booking`                    — browser-driven flow
@@ -36,6 +37,7 @@ export const defaultEmailSender: EmailSender = async (payload) => {
 };
 
 export interface BookingNotificationInput {
+  bookingId: string;
   userId: string;
   city: string;
   bayLabel: string;
@@ -75,6 +77,7 @@ export interface BookingNotificationHelpers {
     data: Record<string, unknown>,
   ) => Promise<void>;
   sendEmail?: EmailSender;
+  sendWhatsApp?: typeof sendWhatsAppNotification;
 }
 
 export interface BookingNotificationResult {
@@ -149,6 +152,13 @@ export async function sendBookingConfirmedNotifications(
   } catch (e) {
     errors.push(`admin notify: ${(e as Error).message}`);
     console.error("Failed to notify admins about new booking:", (e as Error).message);
+  }
+
+  try {
+    await (helpers.sendWhatsApp ?? sendWhatsAppNotification)("booking_confirmation", input.bookingId);
+  } catch (e) {
+    errors.push(`whatsapp: ${(e as Error).message}`);
+    console.error("Failed to send booking confirmation WhatsApp:", (e as Error).message);
   }
 
   return { memberEmailSent, adminsNotified, errors };
