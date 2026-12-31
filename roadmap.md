@@ -2,11 +2,11 @@
 
 ## Birdie online purchase and renewal — in progress
 - [x] Extend Profile purchase to non-Birdie customers and activate category in atomic paid completion
-- [x] 52 focused tests pass for first-time purchase, failed/pending payment, replay and existing renewal; desktop/phone simulated payment checks and live non-Birdie price validation passed without a payment or order
+- [x] 52 focused tests pass for first-time purchase, failed/pending payment, replay and existing renewal; desktop/phone simulated payment checks, actual non-Birdie Profile purchase screen and live non-Birdie price validation passed without a payment or order
 - [x] Restore online renewal using shared payment completion, catalogue-backed terms and atomic paid invoice handling
 - [x] Configure existing city Birdie catalogue plans for 25 hours / 3 months, editable in General Settings; preserve prices, history and agreed checkout terms
 - [x] Focused tests verify captured payments, saved terms, invoice rollback/recovery, duplicates, cancellation and pending completion; desktop/phone member and admin dialogs checked with simulated payment/access
-- [x] All 179 test files / 1,601 tests pass; latest application check is clean; completion permissions and unchanged city prices verified live; six payment functions deployed
+- [x] All 179 test files / 1,604 tests pass after first-time purchase extension; latest application check is clean; service-only completion and activation verified live; extended checkout deployed
 - [ ] Owner-led real gateway payment and authorized admin save remain unverified; updated member screen needs publishing
 
 ## Bengaluru transactional WhatsApp notifications (31 December)
