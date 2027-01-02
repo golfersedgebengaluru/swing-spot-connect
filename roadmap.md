@@ -1,5 +1,10 @@
 # Roadmap
 
+## Dashboard membership placement (2 January)
+- [x] Move Birdie purchase/renewal beside Book a bay with configured plan benefits and unchanged checkout
+- [x] Desktop/phone signed-in first purchase and simulated Birdie renewal open existing checkout; both actions visible on the first phone screen; 13 membership/dashboard tests pass and application check is clean
+- [ ] Publish dashboard placement when owner requests; no real payment made
+
 ## Birdie online purchase and renewal — in progress
 - [x] Extend Profile purchase to non-Birdie customers and activate category in atomic paid completion
 - [x] 52 focused tests pass for first-time purchase, failed/pending payment, replay and existing renewal; desktop/phone simulated payment checks, actual non-Birdie Profile purchase screen and live non-Birdie price validation passed without a payment or order

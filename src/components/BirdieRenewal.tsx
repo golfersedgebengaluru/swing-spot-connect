@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCustomerMemberships } from "@/hooks/useMemberships";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/online-checkout";
 import { waitForPaymentFinalization } from "@/hooks/usePaymentFinalization";
 import { Button } from "@/components/ui/button";
+import { Sparkles, ArrowRight } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -23,10 +25,12 @@ export function BirdieRenewal({
   city,
   profileId,
   isBirdie = true,
+  featured = false,
 }: {
   city: string | null;
   profileId: string;
   isBirdie?: boolean;
+  featured?: boolean;
 }) {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -149,15 +153,41 @@ export function BirdieRenewal({
     }
   };
   return (
-    <div className="mt-2 space-y-2">
+    <div className={featured ? "rounded-xl border border-member-gold/40 bg-card p-5 shadow-md sm:p-6" : "mt-2 space-y-2"}>
+      {featured && (
+        <div className="mb-4">
+          <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-member-gold">
+            <Sparkles className="h-4 w-4" /> Birdie membership{city ? ` · ${city}` : ""}
+          </p>
+          <h2 className="font-display text-2xl font-bold text-foreground">
+            {isBirdie ? "Keep your game going." : "Make more time for your game."}
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {isBirdie ? "Renew online and top up your hours for your next sessions." : "Buy your hours together. Book your next sessions with your membership balance."}
+          </p>
+          {plan ? (
+            <div className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-2 rounded-lg bg-primary/5 p-3">
+              <p className="text-sm"><strong className="text-lg text-foreground">{plan.membership_hours}</strong> hours</p>
+              <p className="text-sm"><strong className="text-lg text-foreground">{plan.membership_validity_months}</strong> months</p>
+              <div className="sm:ml-auto">
+                <p className="font-semibold text-foreground">{formatPrice(Number(plan.price), plan.currency)}</p>
+                <p className="text-xs text-muted-foreground">incl. applicable GST</p>
+              </div>
+            </div>
+          ) : isLoading ? (
+            <p role="status" className="mt-4 text-sm text-muted-foreground">Loading your centre’s membership plan…</p>
+          ) : null}
+        </div>
+      )}
       {latest && (
         <p className="text-xs text-muted-foreground">
           Latest term: {latest.starts_on} to {latest.ends_on} · {latest.status}
         </p>
       )}
       <Button
-        size="sm"
-        variant="outline"
+        size={featured ? "default" : "sm"}
+        variant={featured ? "default" : "outline"}
+        className={featured ? "mt-3 w-full" : undefined}
         disabled={isLoading || !plan || awaiting}
         onClick={() => {
           setMessage("");
@@ -165,10 +195,11 @@ export function BirdieRenewal({
         }}
       >
         {isBirdie ? "Renew and pay online" : "Buy Birdie membership"}
+        {featured && <ArrowRight className="ml-2 h-4 w-4" />}
       </Button>
       {!city && (
         <p className="text-xs text-muted-foreground">
-          Set your preferred city to buy or renew.
+          Set your preferred city to buy or renew.{featured && <> <Link to="/profile" className="underline">Open Profile</Link></>}
         </p>
       )}
       {error && (

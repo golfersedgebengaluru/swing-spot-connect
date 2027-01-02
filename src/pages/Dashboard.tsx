@@ -20,6 +20,7 @@ import { useAdvanceBalance } from "@/hooks/useAdvanceAccount";
 import { useDefaultCurrency } from "@/hooks/useCurrency";
 import { bookingTimeDisplay } from "@/lib/booking-time";
 import { hasUsableBalance, nextMemberBookings } from "@/lib/member-dashboard";
+import { BirdieRenewal } from "@/components/BirdieRenewal";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -120,7 +121,7 @@ export default function Dashboard() {
       <main className="flex-1 py-8">
         <div className="container mx-auto px-4">
           {/* Welcome Header */}
-          <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mb-8 grid items-center gap-6 lg:grid-cols-2">
             <div>
             <h1 className="font-display text-3xl font-bold text-foreground">
               Welcome back, <span className="text-primary">{displayName}</span>
@@ -128,10 +129,11 @@ export default function Dashboard() {
             <p className="mt-1 text-muted-foreground">
               Your next session starts here.
             </p>
-            </div>
-            <Button asChild className="shrink-0 self-start sm:self-center">
+            <Button asChild className="mt-4 w-full sm:w-auto">
               <Link to="/bookings"><CalendarDays className="mr-2 h-4 w-4" />Book a bay</Link>
             </Button>
+            </div>
+            {profile?.id && <BirdieRenewal city={profile.preferred_city} profileId={profile.id} isBirdie={profile.user_type === "birdie"} featured />}
           </div>
 
           {/* Quick Actions */}
