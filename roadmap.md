@@ -1,5 +1,10 @@
 # Roadmap
 
+## Birdie card colours and Chennai price (2 January)
+- [x] Correct Chennai catalogue price to ₹30,000 without rewriting historical purchases
+- [x] Give the dashboard membership card warm ivory and its action golf green with white text
+- [x] Desktop/phone signed-in checks verify green/white action and ivory card; simulated Chennai city loads real ₹30,000 catalogue price in checkout; 10 membership/dashboard tests pass and build OK
+
 ## Dashboard membership placement (2 January)
 - [x] Move Birdie purchase/renewal beside Book a bay with configured plan benefits and unchanged checkout
 - [x] Desktop/phone signed-in first purchase and simulated Birdie renewal open existing checkout; both actions visible on the first phone screen; 13 membership/dashboard tests pass and application check is clean

@@ -106,7 +106,12 @@ export default {
 			},
 			'admin-gold': 'hsl(var(--admin-gold))',
 			'admin-gold-dark': 'hsl(var(--admin-gold-dark))',
-			'member-gold': 'hsl(var(--member-gold))'
+			'member-gold': 'hsl(var(--member-gold))',
+			birdie: {
+				green: 'hsl(var(--birdie-green))',
+				foreground: 'hsl(var(--birdie-foreground))',
+				ivory: 'hsl(var(--birdie-ivory))'
+			}
   		},
   		borderRadius: {
   			lg: 'var(--radius)',

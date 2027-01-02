@@ -153,7 +153,7 @@ export function BirdieRenewal({
     }
   };
   return (
-    <div className={featured ? "rounded-xl border border-member-gold/40 bg-card p-5 shadow-md sm:p-6" : "mt-2 space-y-2"}>
+    <div className={featured ? "rounded-xl border border-member-gold/40 bg-birdie-ivory p-5 shadow-md sm:p-6" : "mt-2 space-y-2"}>
       {featured && (
         <div className="mb-4">
           <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-member-gold">
@@ -187,7 +187,7 @@ export function BirdieRenewal({
       <Button
         size={featured ? "default" : "sm"}
         variant={featured ? "default" : "outline"}
-        className={featured ? "mt-3 w-full" : undefined}
+        className={featured ? "mt-3 w-full bg-birdie-green text-birdie-foreground hover:bg-birdie-green/90" : undefined}
         disabled={isLoading || !plan || awaiting}
         onClick={() => {
           setMessage("");
